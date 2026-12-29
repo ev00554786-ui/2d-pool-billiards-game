@@ -244,7 +244,7 @@
             const imp = (-(1 + C.BALL_RESTITUTION) * vn) / 2;
             a.vx -= imp * nx; a.vy -= imp * ny;
             b.vx += imp * nx; b.vy += imp * ny;
-            this.events.push({ type: 'ball', a: a.n, b: b.n, speed: -vn });
+            this.events.push({ type: 'ball', a: a.n, b: b.n, speed: -vn, ax: a.x, bx: b.x });
           }
           a.x += a.vx * back; a.y += a.vy * back;
           b.x += b.vx * back; b.y += b.vy * back;

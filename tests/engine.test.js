@@ -214,6 +214,57 @@ test('8-ball: early, wrong pocket, scratch lose; called pocket wins', () => {
   assert.ok(r.foul);
 });
 
+/* ---------- Called pocket ---------- */
+
+const onEight = () => {
+  const state = rules.createState(0);
+  Object.assign(state, { breakShot: false, ballInHand: false, kitchen: false, groups: ['solids', 'stripes'] });
+  return state;
+};
+const play = (state, world, angle, speed, called) => {
+  const rec = rules.createShot(state, world, called);
+  world.strike(angle, speed);
+  run(world).events.forEach((ev) => rules.record(rec, ev));
+  return { rec, result: rules.evaluate(state, rec) };
+};
+
+test('pocket ids 0-5 run left to right along the top, then the bottom', () => {
+  const where = Pool.table.POCKETS.map((p) => [Math.sign(Math.round((p.x - W / 2) / 100)), Math.sign(p.y - H / 2)]);
+  assert.deepEqual(where, [[-1, -1], [0, -1], [1, -1], [-1, 1], [0, 1], [1, 1]]);
+});
+
+test('a four-cushion bank into the called pocket wins', () => {
+  // Find a real shot where the 8 rebounds at least four times before dropping.
+  let found = null;
+  for (let speed = 2200; speed <= 3800 && !found; speed += 200) {
+    for (let deg = 0; deg < 360 && !found; deg += 0.25) {
+      const w = table([0, 300, 250], [8, 350, 250]);
+      w.cue.x = 350 - 40 * Math.cos((deg * Math.PI) / 180);
+      w.cue.y = 250 - 40 * Math.sin((deg * Math.PI) / 180);
+      const start = w.clone();
+      w.strike((deg * Math.PI) / 180, speed);
+      const { events } = run(w);
+      const drop = events.find((e) => e.type === 'pocket' && e.n === 8);
+      const cushions = events.filter((e) => e.type === 'cushion' && e.n === 8).length;
+      if (drop && cushions >= 4 && w.cue.active) found = { start, deg, speed, pocket: drop.pocket, cushions };
+    }
+  }
+  assert.ok(found, 'no four-cushion shot found');
+  const angle = (found.deg * Math.PI) / 180;
+  const right = play(onEight(), found.start.clone(), angle, found.speed, found.pocket);
+  assert.equal(right.result.winner, 0, right.result.winReason);
+  const wrong = play(onEight(), found.start.clone(), angle, found.speed, (found.pocket + 1) % 6);
+  assert.equal(wrong.result.winner, 1);
+  assert.deepEqual(wrong.result.wrongPocket, { called: (found.pocket + 1) % 6, entered: found.pocket });
+});
+
+test('from behind the line, playing a ball that is also behind it is a foul', () => {
+  const state = onEight();
+  Object.assign(state, { groups: [null, null], ballInHand: true, kitchen: true });
+  const w = table([0, 100, 250], [1, 180, 250]);
+  assert.match(play(state, w, 0, 700, null).result.foul, /behind the line/);
+});
+
 test('sinking the last group ball and the 8 on one stroke loses', () => {
   const { state, world } = midGame();
   for (let n = 2; n <= 7; n++) world.ball(n).active = false;

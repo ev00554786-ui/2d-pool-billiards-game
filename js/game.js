@@ -51,6 +51,8 @@
       this.power = 0;
       this.spin = { side: 0, vert: 0 };
       this.calledPocket = null;
+      this.choosingPocket = false;
+      this.upright = this.upright || false;
       this.hand = null;
       this.checkpoint = null;
     }
@@ -87,6 +89,7 @@
 
     startTurn() {
       this.calledPocket = null;
+      this.choosingPocket = false;
       this.spin = { side: 0, vert: 0 };
       this.power = 0;
       this.hand = null;
@@ -147,15 +150,33 @@
       this.ui.setSpin(this.spin);
     }
 
+    /* Is the next click on a pocket meant as the call? Once a pocket is called,
+     * clicks near pockets are ordinary aiming until the player asks to change it. */
+    get callingPocket() {
+      return this.phase === 'aim' && this.needsCall() && (this.calledPocket === null || this.choosingPocket);
+    }
+
     /* Returns true if the click was used to call a pocket. */
     tryCallPocket(x, y) {
-      if (this.phase !== 'aim' || !this.needsCall()) return false;
-      const i = Pool.table.POCKETS.findIndex((p) => Math.hypot(x - p.x, y - p.y) < 46);
-      if (i < 0 || i === this.calledPocket) return false;
-      this.calledPocket = i;
+      if (!this.callingPocket) return false;
+      const i = Pool.table.POCKETS.findIndex((p) => Math.hypot(x - p.x, y - p.y) < 52);
+      if (i < 0) return false;
+      this.callPocket(i);
+      return true;
+    }
+
+    callPocket(id) {
+      if (this.phase !== 'aim' || !this.needsCall()) return;
+      this.calledPocket = id;
+      this.choosingPocket = false;
       audio.tick();
       this.ui.refresh();
-      return true;
+    }
+
+    changePocket() {
+      if (this.phase !== 'aim' || !this.needsCall()) return;
+      this.choosingPocket = true;
+      this.ui.refresh();
     }
 
     /* Release the cue. Returns false if the shot cannot be taken yet. */
@@ -332,6 +353,11 @@
       const world = this.world;
       const res = rules.evaluate(state, this.shot);
       const shooter = res.shooter;
+      if (res.wrongPocket) {
+        const name = (id) => Pool.pocketName(id, this.upright);
+        res.winReason = `The 8-ball dropped in the ${name(res.wrongPocket.entered)} pocket, ` +
+          `but the ${name(res.wrongPocket.called)} pocket was called`;
+      }
       this.shot = null;
 
       if (res.spotEight) {
@@ -419,7 +445,7 @@
         hand: this.phase === 'place' ? this.hand : null,
         kitchen: (this.phase === 'place' || (this.phase === 'aim' && this.state.ballInHand)) && this.state.kitchen,
         pocketCall: calling || (playing && this.calledPocket !== null)
-          ? { chosen: this.calledPocket, choosing: this.phase === 'aim' && this.calledPocket === null }
+          ? { chosen: this.calledPocket, choosing: this.callingPocket }
           : null,
         targets: this.phase === 'aim' && !this.state.breakShot ? rules.legalTargets(this.state, this.world) : null
       };

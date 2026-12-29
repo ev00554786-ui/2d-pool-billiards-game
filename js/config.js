@@ -45,5 +45,10 @@
 
   Pool.ballColor = (n) => Pool.BALL_COLORS[n > 8 ? n - 8 : n];
   Pool.groupOf = (n) => (n >= 1 && n <= 7 ? 'solids' : n >= 9 && n <= 15 ? 'stripes' : null);
+  /* Pocket ids 0-5 are the only way pockets are identified (physics, rules, UI).
+   * Names are for people, so they follow what is on screen: an upright table
+   * is the flat one turned a quarter turn anticlockwise. */
   Pool.POCKET_NAMES = ['top left', 'top middle', 'top right', 'bottom left', 'bottom middle', 'bottom right'];
+  const UPRIGHT_NAMES = ['bottom left', 'middle left', 'top left', 'bottom right', 'middle right', 'top right'];
+  Pool.pocketName = (id, upright) => (upright ? UPRIGHT_NAMES : Pool.POCKET_NAMES)[id];
 })(typeof window !== 'undefined' ? window : globalThis);

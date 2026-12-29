@@ -177,6 +177,19 @@ async function step(name, fn) {
     assert.equal(await game(page, (g) => g.calledPocket), 2);
     await snap(page, 'call-pocket');
     // Ghost-ball aim for the top-right pocket.
+    // Regression: aiming presses near other pockets must not move the call.
+    for (const [x, y] of [[975, 25], [500, 12], [25, 475]]) {
+      const near = await at(page, x, y);
+      await page.mouse.click(near.x, near.y);
+      assert.equal(await game(page, (g) => g.calledPocket), 2, `press near ${x},${y}`);
+    }
+    await page.click('#btn-pocket');
+    const other = await at(page, 4, 496);
+    await page.mouse.click(other.x, other.y);
+    assert.equal(await game(page, (g) => g.calledPocket), 3, 'changing on request');
+    await page.click('#btn-pocket');
+    await page.mouse.click(pocket.x, pocket.y);
+    assert.equal(await game(page, (g) => g.calledPocket), 2);
     const aim = await game(page, () => {
       const d = Math.hypot(992 - 900, 8 - 80);
       return { x: 900 - ((992 - 900) / d) * 24, y: 80 - ((8 - 80) / d) * 24 };

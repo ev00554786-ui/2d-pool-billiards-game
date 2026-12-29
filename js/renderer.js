@@ -318,6 +318,21 @@
         g.lineWidth = i === chosen ? 6 : 3;
         g.strokeStyle = i === chosen ? '#ffd166' : `rgba(255,209,102,${0.35 + pulse * 0.4})`;
         g.stroke();
+        if (i !== chosen) return;
+        // Flag the called pocket with a marker the player cannot miss.
+        const [sx, sy] = this.toScreen(Math.max(46, Math.min(W - 46, p.x)), Math.max(46, Math.min(H - 46, p.y)));
+        g.save();
+        g.setTransform(1, 0, 0, 1, 0, 0);
+        const size = 13 * this.scale;
+        g.font = `bold ${size}px system-ui, sans-serif`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        const w = g.measureText('CALLED').width + size;
+        g.fillStyle = '#ffd166';
+        g.fillRect(sx - w / 2, sy - size * 0.8, w, size * 1.6);
+        g.fillStyle = '#1a1400';
+        g.fillText('CALLED', sx, sy);
+        g.restore();
       });
     }
 

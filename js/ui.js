@@ -37,6 +37,7 @@
       on('mode-back', () => this.showPanel('main'));
       on('help-back', () => this.showPanel('main'));
       on('btn-menu', () => this.showMenu());
+      on('btn-pocket', () => game.changePocket());
       on('btn-restart', () => game.newGame());
       on('btn-sound', () => this.setMuted(!Pool.audio.muted));
       on('again', () => game.newGame());
@@ -220,6 +221,7 @@
       $('turn-title').textContent = title;
       $('turn-hint').textContent = hint;
       $('power').classList.toggle('disabled', g.phase !== 'aim');
+      $('btn-pocket').hidden = !(g.phase === 'aim' && g.needsCall() && !g.callingPocket);
       $('spin-box').classList.toggle('disabled', !g.humanTurn);
       this.setSpin(g.spin);
       this.setPower(g.power);
@@ -243,9 +245,9 @@
       const shoot = touch ? 'Drag to aim, pull the power bar to shoot' : 'Aim, then drag back and release';
       if (s.breakShot) return [`${who} · Break`, `${shoot}. Drag the cue ball to move it`];
       if (g.needsCall()) {
-        return [`${who} · 8-ball`, g.calledPocket === null
+        return [`${who} · 8-ball`, g.callingPocket
           ? 'Click a pocket to call your shot'
-          : `Called: ${Pool.POCKET_NAMES[g.calledPocket]} pocket. ${shoot}`];
+          : `Called: ${Pool.pocketName(g.calledPocket, g.upright)} pocket. ${shoot}`];
       }
       return [who, s.ballInHand ? `${shoot}. Drag the cue ball to move it` : shoot];
     }

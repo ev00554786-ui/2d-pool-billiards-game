@@ -43,6 +43,8 @@
     return {
       wasOnEight: isOnEight(state, world),
       calledPocket,
+      kitchen: state.kitchen && !state.breakShot,
+      firstHitInKitchen: false,
       firstHit: null,
       pocketed: [],
       railAfterContact: false,
@@ -52,7 +54,13 @@
 
   function record(shot, ev) {
     if (ev.type === 'ball') {
-      if (shot.firstHit === null && (ev.a === 0 || ev.b === 0)) shot.firstHit = ev.a === 0 ? ev.b : ev.a;
+      if (shot.firstHit === null && (ev.a === 0 || ev.b === 0)) {
+        shot.firstHit = ev.a === 0 ? ev.b : ev.a;
+        // Ball in hand behind the line: the cue ball must leave the kitchen first.
+        const object = ev.a === 0 ? ev.bx : ev.ax;
+        const cue = ev.a === 0 ? ev.ax : ev.bx;
+        shot.firstHitInKitchen = object <= Pool.config.HEAD_X && cue <= Pool.config.HEAD_X;
+      }
     } else if (ev.type === 'cushion') {
       if (ev.n !== 0) shot.railBalls.add(ev.n);
       if (shot.firstHit !== null) shot.railAfterContact = true;
@@ -110,6 +118,7 @@
 
     if (scratch) result.foul = 'Scratch: the cue ball was pocketed';
     else if (first === null) result.foul = 'No ball was hit';
+    else if (shot.kitchen && shot.firstHitInKitchen) result.foul = 'From behind the line, a ball beyond it must be played';
     else if (shot.wasOnEight && first !== 8) result.foul = 'You must hit the 8-ball first';
     else if (!shot.wasOnEight && !group && first === 8) result.foul = 'The 8-ball cannot be hit first on an open table';
     else if (!shot.wasOnEight && group && groupOf(first) !== group) {
@@ -124,6 +133,7 @@
       else if (result.foul) lost = scratch ? 'Scratched while shooting the 8-ball' : 'Fouled while pocketing the 8-ball';
       else if (state.callPocket && shot.calledPocket !== null && eight.pocket !== shot.calledPocket) {
         lost = 'The 8-ball went into the wrong pocket';
+        result.wrongPocket = { called: shot.calledPocket, entered: eight.pocket };
       }
       result.winner = lost ? opponent : shooter;
       result.winReason = lost || 'The 8-ball was pocketed legally';

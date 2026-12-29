@@ -22,6 +22,8 @@
   const resize = () => {
     renderer.resize(wrap.clientWidth, wrap.clientHeight);
     wrap.classList.toggle('portrait', renderer.portrait);
+    game.upright = renderer.portrait;
+    if (game.ui) ui.refresh();
     for (const b of game.world.balls) b.dirty = true;
     renderer.draw(game.view());
   };
