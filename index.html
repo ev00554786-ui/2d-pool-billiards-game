@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>8-Ball Pool</title>
+  <meta name="claude:search" content="A playable 2D American 8-ball pool game. Play against a computer opponent or a second player on the same screen, aim with the mouse or by touch, drag back to set power, and add spin. Realistic physics, sound and a dark green felt table with wooden rails; also known as billiards.">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <header id="hud">
+      <section class="player" id="player0">
+        <div class="who"><span class="name">You</span><span class="score" title="Racks won">0</span></div>
+        <div class="group">Open table</div>
+        <div class="chips" role="img"></div>
+      </section>
+
+      <div id="turn" aria-live="polite">
+        <div id="turn-title">8-Ball Pool</div>
+        <div id="turn-hint">Press Play to rack up</div>
+      </div>
+
+      <section class="player right" id="player1">
+        <div class="who"><span class="name">Computer</span><span class="score" title="Racks won">0</span></div>
+        <div class="group">Open table</div>
+        <div class="chips" role="img"></div>
+      </section>
+    </header>
+
+    <main id="stage">
+      <div id="table-wrap">
+        <canvas id="table" aria-label="Pool table"></canvas>
+        <div id="toast" role="status"></div>
+      </div>
+      <div id="power" class="disabled" title="Pull down and release to shoot">
+        <span class="label">Power</span>
+        <div class="track"><div id="power-fill"></div></div>
+        <span id="power-value">0%</span>
+      </div>
+    </main>
+
+    <footer id="bar">
+      <button id="btn-menu" class="ghost">☰ Menu</button>
+      <button id="btn-restart" class="ghost">Restart</button>
+      <div id="spin-box">
+        <button id="spin" aria-label="Cue ball spin: click where the cue tip should strike" title="Spin: click where the cue should strike. Double-click to centre.">
+          <span id="spin-dot"></span>
+        </button>
+        <span class="label">Spin</span>
+      </div>
+      <button id="btn-sound" class="ghost" aria-pressed="true">Sound: on</button>
+    </footer>
+  </div>
+
+  <div class="overlay show" id="menu">
+    <div class="panel" id="panel-main">
+      <div class="logo" aria-hidden="true"><span>8</span></div>
+      <h1>8-Ball Pool</h1>
+      <p class="sub" id="menu-summary">Vs computer · medium</p>
+      <button id="menu-play" class="primary">Play</button>
+      <button id="menu-mode">Game Mode</button>
+      <button id="menu-restart">Restart</button>
+      <button id="menu-help" class="link">How to play</button>
+    </div>
+
+    <div class="panel" id="panel-mode" hidden>
+      <h2>Game Mode</h2>
+      <div class="choices">
+        <button data-mode="ai" aria-pressed="true"><strong>1 Player</strong><small>Against the computer</small></button>
+        <button data-mode="pvp" aria-pressed="false"><strong>2 Players</strong><small>Take turns here</small></button>
+      </div>
+      <div id="difficulty">
+        <h3>Computer skill</h3>
+        <div class="segmented">
+          <button data-level="easy" aria-pressed="false">Easy</button>
+          <button data-level="medium" aria-pressed="true">Medium</button>
+          <button data-level="hard" aria-pressed="false">Hard</button>
+        </div>
+      </div>
+      <label class="check"><input type="checkbox" id="call-pocket" checked> Call the pocket for the 8-ball</label>
+      <p class="note">Switching between 1 and 2 players starts a new match.</p>
+      <button id="mode-back" class="primary">Done</button>
+    </div>
+
+    <div class="panel wide" id="panel-help" hidden>
+      <h2>How to play</h2>
+      <h3>Controls</h3>
+      <ul>
+        <li><b>Mouse:</b> move to aim, press and drag backwards to set power, release to shoot. Right-click or Esc cancels.</li>
+        <li><b>Touch:</b> drag on the table to aim, then pull the power bar down and let go.</li>
+        <li><b>Fine aim:</b> mouse wheel or ← →. Power with ↑ ↓, shoot with Space.</li>
+        <li><b>Spin:</b> pick where the cue strikes. Top follows, bottom draws back, sides bend off cushions.</li>
+      </ul>
+      <h3>Rules</h3>
+      <ul>
+        <li>The first ball legally pocketed after the break gives you solids (1–7) or stripes (9–15).</li>
+        <li>Pocket one of yours and you shoot again. Clear your group, then sink the 8 to win.</li>
+        <li>Fouls (scratch, wrong ball first, no rail after contact) give your opponent ball in hand.</li>
+        <li>Pocketing the 8 early, in the wrong pocket, or on a foul loses the rack.</li>
+      </ul>
+      <button id="help-back" class="primary">Back</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="result">
+    <div class="panel">
+      <div class="logo" aria-hidden="true"><span>8</span></div>
+      <h2 id="result-title">You win!</h2>
+      <p class="sub" id="result-reason"></p>
+      <p class="tally" id="result-score"></p>
+      <button id="again" class="primary">Play again</button>
+      <button id="to-menu">Menu</button>
+    </div>
+  </div>
+
+  <div class="overlay" id="decision">
+    <div class="panel">
+      <h2>Illegal break</h2>
+      <p class="sub" id="decision-text"></p>
+      <button id="accept-table" class="primary">Play the table</button>
+      <button id="rerack">Re-rack and break</button>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/physics.js"></script>
+  <script src="js/rules.js"></script>
+  <script src="js/ai.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/balls.js"></script>
+  <script src="js/renderer.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
