@@ -3,9 +3,7 @@
  * Touch: drag on the table to aim, pull the power bar to shoot. */
 (function (root) {
   'use strict';
-  const Pool = (root.Pool = root.Pool || {});
-
-  const DRAG_RANGE = 230; // table units of drag for full power
+  const CS = (root.CueSports = root.CueSports || {});
   const DEG = Math.PI / 180;
 
   function bindInput(game, renderer, elements) {
@@ -13,7 +11,7 @@
     let drag = null;     // mouse power drag on the table
     let touching = false;
 
-    const unlock = () => Pool.audio.unlock();
+    const unlock = () => CS.audio.unlock();
     window.addEventListener('pointerdown', unlock, true);
     window.addEventListener('keydown', unlock, true);
 
@@ -21,6 +19,7 @@
       drag = null;
       game.setPower(0);
     };
+    const reach = () => renderer.px(18);
 
     /* ---------- Table ---------- */
 
@@ -34,7 +33,7 @@
 
       if (game.phase === 'place') {
         game.moveHand(p.x, p.y);
-      } else if (game.canPickUp(p.x, p.y)) {
+      } else if (game.canPickUp(p.x, p.y, reach())) {
         game.startPlacing(true);
       } else if (game.phase === 'aim') {
         if (game.tryCallPocket(p.x, p.y)) return;
@@ -52,12 +51,12 @@
       } else if (game.phase === 'aim') {
         if (drag) {
           const back = -((p.x - drag.start.x) * Math.cos(drag.angle) + (p.y - drag.start.y) * Math.sin(drag.angle));
-          game.setPower(back / DRAG_RANGE);
+          game.setPower(back / (game.world.table.W * 0.23));
         } else if (e.pointerType === 'mouse' || touching) {
           game.aimAt(p.x, p.y);
         }
       }
-      canvas.style.cursor = game.phase === 'place' || game.canPickUp(p.x, p.y) ? 'grab'
+      canvas.style.cursor = game.phase === 'place' || game.canPickUp(p.x, p.y, reach()) ? 'grab'
         : game.phase === 'aim' ? 'crosshair' : 'default';
     });
 
@@ -67,7 +66,7 @@
       if (game.phase === 'place') {
         const h = game.hand;
         // A plain click on the cue ball picks it up; the next click drops it.
-        if (h.dragging && Math.hypot(h.x - h.from.x, h.y - h.from.y) < 4) h.dragging = false;
+        if (h.dragging && Math.hypot(h.x - h.from.x, h.y - h.from.y) < 0.01) h.dragging = false;
         else game.dropHand();
       } else if (drag) {
         drag = null;
@@ -79,7 +78,7 @@
     canvas.addEventListener('contextmenu', (e) => { e.preventDefault(); cancel(); });
     canvas.addEventListener('wheel', (e) => {
       e.preventDefault();
-      game.nudgeAim(Math.sign(e.deltaY) * (e.shiftKey ? 0.05 : 0.25) * DEG);
+      game.nudgeAim(Math.sign(e.deltaY) * (e.shiftKey ? 0.02 : 0.15) * DEG);
     }, { passive: false });
 
     /* ---------- Power bar ---------- */
@@ -111,7 +110,7 @@
       const vert = 1 - ((e.clientY - r.top) / r.height) * 2;
       // Snap to the centre so a plain shot is easy to select again.
       if (Math.hypot(side, vert) < 0.16) game.setSpin(0, 0);
-      else game.setSpin(side * 0.7, vert * 0.7);
+      else game.setSpin(side * 0.6, vert * 0.6);
     };
     spin.addEventListener('pointerdown', (e) => {
       e.preventDefault();
@@ -129,22 +128,32 @@
       if (e.key === 'Escape') {
         e.preventDefault();
         if (drag || (game.phase === 'aim' && game.power > 0)) cancel();
-        else elements.toggleMenu();
+        else elements.togglePause();
         return;
       }
-      if (game.paused || e.target.closest('button, input')) return;
-      const step = (e.shiftKey ? 0.1 : 1) * DEG;
-      if (e.key === 'ArrowLeft') game.nudgeAim(-step);
-      else if (e.key === 'ArrowRight') game.nudgeAim(step);
-      else if (e.key === 'ArrowDown') game.setPower(game.power + 0.04);
-      else if (e.key === 'ArrowUp') game.setPower(game.power - 0.04);
-      else if (e.key === ' ' || e.key === 'Enter') {
+      if (game.paused || e.target.closest('input, select, textarea')) return;
+      const key = e.key.toLowerCase();
+      // Space and Enter belong to a focused button.
+      if ((key === ' ' || key === 'enter') && e.target.closest('button')) return;
+      const step = (e.shiftKey ? 0.05 : 0.5) * DEG;
+      if (key === 'arrowleft') game.nudgeAim(-step);
+      else if (key === 'arrowright') game.nudgeAim(step);
+      else if (key === 'arrowdown') game.setPower(game.power + (e.shiftKey ? 0.01 : 0.04));
+      else if (key === 'arrowup') game.setPower(game.power - (e.shiftKey ? 0.01 : 0.04));
+      else if (key === ' ' || key === 'enter') {
         if (game.phase === 'place') game.dropHand();
         else game.shoot();
-      } else return;
+      } else if (key >= '1' && key <= '6' && key.length === 1) game.callPocket(Number(key) - 1);
+      else if (key === 'c') game.changePocket();
+      else if (key === 'a') game.cycleAimAssist();
+      else if (key === 'h') elements.toggleHistory();
+      else if (key === 'f') game.fast = true;
+      else return;
       e.preventDefault();
     });
+    window.addEventListener('keyup', (e) => { if (e.key.toLowerCase() === 'f') game.fast = false; });
+    window.addEventListener('blur', () => { game.fast = false; });
   }
 
-  Pool.bindInput = bindInput;
+  CS.bindInput = bindInput;
 })(typeof window !== 'undefined' ? window : globalThis);

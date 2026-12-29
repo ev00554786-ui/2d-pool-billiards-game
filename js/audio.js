@@ -1,12 +1,13 @@
 /* All sound effects are synthesised with the Web Audio API, so there are no files. */
 (function (root) {
   'use strict';
-  const Pool = (root.Pool = root.Pool || {});
+  const CS = (root.CueSports = root.CueSports || {});
 
   let ctx = null;
   let master = null;
   let noise = null;
   let muted = false;
+  let volume = 0.8;
   let lastClick = 0;
   let lastRail = 0;
 
@@ -18,7 +19,7 @@
         if (!AC) return;
         ctx = new AC();
         master = ctx.createGain();
-        master.gain.value = 0.8;
+        master.gain.value = volume;
         master.connect(ctx.destination);
         noise = ctx.createBuffer(1, ctx.sampleRate * 0.5, ctx.sampleRate);
         const data = noise.getChannelData(0);
@@ -65,23 +66,27 @@
     src.stop(at + decay + 0.02);
   }
 
-  Pool.audio = {
+  CS.audio = {
     unlock,
     get muted() { return muted; },
     set muted(v) { muted = !!v; },
+    set volume(v) {
+      volume = Math.max(0, Math.min(1, v));
+      if (master) master.gain.value = volume;
+    },
 
-    /* speed is the impact speed in table units per second. */
+    /* speed is the impact speed in metres per second. */
     ballHit(speed) {
-      if (!ready() || speed < 12 || ctx.currentTime - lastClick < 0.012) return;
+      if (!ready() || speed < 0.03 || ctx.currentTime - lastClick < 0.012) return;
       lastClick = ctx.currentTime;
-      const v = Math.min(1, Math.pow(speed / 2200, 0.75));
+      const v = Math.min(1, Math.pow(speed / 5.5, 0.75));
       tone(2300 + Math.random() * 500, 0.35 * v, 0.045, { type: 'triangle' });
       burst('highpass', 3000, 0.55 * v, 0.03);
     },
     cushion(speed) {
-      if (!ready() || speed < 30 || ctx.currentTime - lastRail < 0.025) return;
+      if (!ready() || speed < 0.08 || ctx.currentTime - lastRail < 0.025) return;
       lastRail = ctx.currentTime;
-      const v = Math.min(1, speed / 1800);
+      const v = Math.min(1, speed / 4.5);
       tone(150, 0.45 * v, 0.11, { to: 70 });
       burst('lowpass', 700, 0.35 * v, 0.07);
     },

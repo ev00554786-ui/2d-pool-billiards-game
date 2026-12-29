@@ -1,34 +1,53 @@
 /* Wires the modules together and runs the frame loop. */
 (function () {
   'use strict';
-  const Pool = window.Pool;
+  const CS = window.CueSports;
 
   const canvas = document.getElementById('table');
   const wrap = document.getElementById('table-wrap');
 
-  const game = new Pool.Game();
-  const renderer = new Pool.Renderer(canvas);
-  const ui = new Pool.UI(game);
-  game.ui = ui;
-  ui.load();
+  const settings = CS.storage.load();
+  const game = new CS.Game(settings);
+  const renderer = new CS.Renderer(canvas);
+  const hud = new CS.HUD(game);
+  game.ui = hud;
+  renderer.setSkins(CS.skins.resolve(settings));
+  renderer.setTable(game.world.table);
 
-  Pool.bindInput(game, renderer, {
+  const menus = new CS.Menus(game, hud, {
+    onSkins: () => {
+      renderer.setSkins(CS.skins.resolve(settings));
+      hud.invalidate();
+      hud.refresh();
+    }
+  });
+  hud.menus = menus;
+
+  CS.bindInput(game, renderer, {
     canvas,
     meter: document.getElementById('power'),
     spin: document.getElementById('spin'),
-    toggleMenu: () => ui.toggleMenu()
+    togglePause: () => menus.toggle(),
+    toggleHistory: () => hud.toggleHistory()
   });
 
+  const draw = () => {
+    renderer.setTable(game.world.table);
+    renderer.draw(game.view());
+  };
   const resize = () => {
     renderer.resize(wrap.clientWidth, wrap.clientHeight);
     wrap.classList.toggle('portrait', renderer.portrait);
+    const turned = game.upright !== renderer.portrait;
     game.upright = renderer.portrait;
-    if (game.ui) ui.refresh();
-    for (const b of game.world.balls) b.dirty = true;
-    renderer.draw(game.view());
+    if (turned) hud.invalidate();
+    hud.refresh();
+    draw();
   };
   new ResizeObserver(resize).observe(wrap);
+  hud.applySound();
   resize();
+  menus.main();
 
   let last = performance.now();
   let lastPhase = '';
@@ -41,30 +60,22 @@
     if (game.phase !== lastPhase || stage !== lastStage) {
       lastPhase = game.phase;
       lastStage = stage;
-      ui.refresh();
+      hud.refresh();
     }
-    renderer.draw(game.view());
+    draw();
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);
 
-  // Keep the game across live page updates when the host supports it.
+  // Keep the match across live page updates when the host supports it.
   const start = (data) => {
-    if (data && data.settings) {
-      Object.assign(game.settings, data.settings);
-      game.score = data.score || [0, 0];
-      game.nextBreaker = data.nextBreaker || 0;
-      ui.syncSettings();
-      if (game.restore(data)) ui.showMenu();
-      else ui.refresh();
-    } else {
-      ui.refresh();
-    }
+    if (data && game.restore(data)) menus.pause();
+    hud.refresh();
   };
   const hot = window.claude && window.claude.hot;
   if (hot && hot.snapshot) hot.snapshot(() => game.serialize());
   if (hot && hot.ready) hot.ready(start);
   else start((hot && hot.data) || null);
 
-  Pool.app = { game, renderer, ui };
+  CS.app = { game, renderer, hud, menus };
 })();

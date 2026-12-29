@@ -125,6 +125,7 @@
     return {
       nomination,
       on: state.on,
+      inHand: state.ballInHand,
       firstHit: null,
       pocketed: [],
       couldSee: !isSnookered(state, world),
@@ -174,7 +175,7 @@
 
     const result = {
       shooter, foul: null, penalty: 0, points: 0, winner: null, reason: null, continued: false,
-      respotted: [], options: null, miss: false, before: shot.before, onBefore: shot.on, pocketed: shot.pocketed,
+      respotted: [], options: null, miss: false, before: shot.before, onBefore: shot.on, inHandBefore: shot.inHand, pocketed: shot.pocketed,
       freeBallAwarded: false, respottedBlack: false
     };
 
@@ -301,7 +302,7 @@
         }
         // The offender is on whatever they were on before the missed stroke.
         state.on = result.onBefore;
-        state.ballInHand = false;
+        state.ballInHand = !!result.inHandBefore;
       }
     }
     return 'play';

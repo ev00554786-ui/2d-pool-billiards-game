@@ -406,8 +406,13 @@
 
     /* First thing the cue ball would touch travelling straight along `angle`. */
     castCue(angle) {
+      return this.cast(this.cue.x, this.cue.y, angle, [0]);
+    }
+
+    /* The same for any ball position; balls listed in `ignore` are not obstacles. */
+    cast(x, y, angle, ignore) {
       const { R, segments, pockets } = this.table;
-      const c = this.cue;
+      const c = { x, y };
       const dx = Math.cos(angle), dy = Math.sin(angle);
       let best = { type: 'none', dist: 6 };
 
@@ -420,7 +425,7 @@
       };
 
       for (const b of this.balls) {
-        if (!b.active || b.n === 0) continue;
+        if (!b.active || ignore.includes(b.n)) continue;
         const t = circle(b.x, b.y, 2 * R);
         if (t < best.dist) best = { type: 'ball', dist: t, ball: b };
       }

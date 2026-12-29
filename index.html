@@ -3,35 +3,42 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>8-Ball Pool</title>
-  <meta name="claude:search" content="A playable 2D American 8-ball pool game. Play against a computer opponent or a second player on the same screen, aim with the mouse or by touch, drag back to set power, and add spin. Realistic physics, sound and a dark green felt table with wooden rails; also known as billiards.">
+  <title>Cue Sports: 8-Ball and Snooker</title>
+  <meta name="claude:search" content="A playable 2D cue sports simulator with American 8-ball pool and full snooker, also known as billiards. Play against a computer opponent at five levels or a second player on the same screen. WPA pocket geometry, spin and cushion physics, aiming assistance, called pockets, snooker scoring and fouls, and table, ball and cue skins.">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body data-game="pool">
   <div id="app">
     <header id="hud">
       <section class="player" id="player0">
-        <div class="who"><span class="name">You</span><span class="score" title="Racks won">0</span></div>
+        <div class="who"><span class="name">You</span><span class="frames" title="Frames won">0</span></div>
         <div class="group">Open table</div>
-        <div class="chips" role="img"></div>
+        <div class="chips" id="chips0" role="img"></div>
+        <div class="points" hidden>0</div>
       </section>
 
       <div id="turn" aria-live="polite">
-        <div id="turn-title">8-Ball Pool</div>
-        <div id="turn-hint">Press Play to rack up</div>
+        <div id="turn-title">Cue Sports</div>
+        <div id="turn-hint">Choose a game to begin</div>
+        <div id="turn-info"></div>
       </div>
 
       <section class="player right" id="player1">
-        <div class="who"><span class="name">Computer</span><span class="score" title="Racks won">0</span></div>
+        <div class="who"><span class="name">Player 2</span><span class="frames" title="Frames won">0</span></div>
         <div class="group">Open table</div>
-        <div class="chips" role="img"></div>
+        <div class="chips" id="chips1" role="img"></div>
+        <div class="points" hidden>0</div>
       </section>
     </header>
 
     <main id="stage">
       <div id="table-wrap">
-        <canvas id="table" aria-label="Pool table"></canvas>
+        <canvas id="table" aria-label="Playing table"></canvas>
         <div id="toast" role="status"></div>
+        <aside id="history" aria-label="Match history">
+          <div class="history-head"><h3>Match history</h3><button id="history-close" class="ghost" aria-label="Close history">✕</button></div>
+          <ol id="history-list"></ol>
+        </aside>
       </div>
       <div id="power" class="disabled" title="Pull down and release to shoot">
         <span class="label">Power</span>
@@ -40,48 +47,121 @@
       </div>
     </main>
 
-    <footer id="bar">
-      <button id="btn-menu" class="ghost">☰ Menu</button>
-      <button id="btn-restart" class="ghost">Restart</button>
+    <div id="declare" hidden>
+      <span class="label" id="declare-label">Call a pocket</span>
+      <div id="pocket-pick" hidden></div>
+      <div id="nominate" hidden></div>
       <button id="btn-pocket" class="ghost" hidden>Change pocket</button>
+    </div>
+
+    <footer id="bar">
+      <button id="btn-pause" class="ghost">☰ Pause</button>
+      <button id="btn-restart" class="ghost" title="Restart this frame">Restart</button>
+      <button id="btn-aim" class="ghost" title="Cycle aiming assistance (A)">Aim: Standard</button>
+      <div id="nudge" title="Fine aim">
+        <button id="nudge-left" class="ghost" aria-label="Aim a touch anticlockwise">‹</button>
+        <button id="nudge-right" class="ghost" aria-label="Aim a touch clockwise">›</button>
+      </div>
       <div id="spin-box">
         <button id="spin" aria-label="Cue ball spin: click where the cue tip should strike" title="Spin: click where the cue should strike. Double-click to centre.">
           <span id="spin-dot"></span>
         </button>
         <span class="label">Spin</span>
       </div>
+      <button id="btn-history" class="ghost" aria-pressed="false" title="Match history (H)">History</button>
+      <button id="btn-fast" class="ghost off" aria-pressed="false" title="Speed up (hold F)">Fast ▶▶</button>
+      <button id="btn-concede" class="ghost" hidden>Concede</button>
       <button id="btn-sound" class="ghost" aria-pressed="true">Sound: on</button>
     </footer>
   </div>
 
-  <div class="overlay show" id="menu">
+  <div class="overlay" id="menu">
     <div class="panel" id="panel-main">
       <div class="logo" aria-hidden="true"><span>8</span></div>
-      <h1>8-Ball Pool</h1>
-      <p class="sub" id="menu-summary">Vs computer · medium</p>
-      <button id="menu-play" class="primary">Play</button>
-      <button id="menu-mode">Game Mode</button>
-      <button id="menu-restart">Restart</button>
+      <h1>Cue Sports</h1>
+      <p class="sub">8-ball pool and snooker</p>
+      <button id="menu-resume" class="primary" hidden>Resume match</button>
+      <div class="choices">
+        <button id="menu-pool"><strong>American 8-Ball</strong><small>WPA 9 ft table</small></button>
+        <button id="menu-snooker"><strong>Snooker</strong><small>Full-size 12 ft table</small></button>
+        <button id="menu-ai"><strong>Play Against AI</strong><small>Five skill levels</small></button>
+        <button id="menu-local"><strong>Local Multiplayer</strong><small>Two players, one screen</small></button>
+        <button id="menu-custom"><strong>Customization</strong><small>Tables, balls, cues</small></button>
+        <button id="menu-settings"><strong>Settings</strong><small>Sound and aiming</small></button>
+      </div>
       <button id="menu-help" class="link">How to play</button>
     </div>
 
-    <div class="panel" id="panel-mode" hidden>
-      <h2>Game Mode</h2>
-      <div class="choices">
-        <button data-mode="ai" aria-pressed="true"><strong>1 Player</strong><small>Against the computer</small></button>
-        <button data-mode="pvp" aria-pressed="false"><strong>2 Players</strong><small>Take turns here</small></button>
+    <div class="panel wide" id="panel-setup" hidden>
+      <h2 id="setup-title">American 8-Ball</h2>
+      <div class="segmented two">
+        <button data-discipline="pool">American 8-Ball</button>
+        <button data-discipline="snooker">Snooker</button>
+      </div>
+      <div class="segmented two">
+        <button data-opponent="ai">Against the AI</button>
+        <button data-opponent="local">Two players</button>
       </div>
       <div id="difficulty">
-        <h3>Computer skill</h3>
-        <div class="segmented">
-          <button data-level="easy" aria-pressed="false">Easy</button>
-          <button data-level="medium" aria-pressed="true">Medium</button>
-          <button data-level="hard" aria-pressed="false">Hard</button>
+        <h3>AI level</h3>
+        <div class="segmented five">
+          <button data-level="beginner">Beginner</button>
+          <button data-level="intermediate">Intermediate</button>
+          <button data-level="advanced">Advanced</button>
+          <button data-level="professional">Professional</button>
+          <button data-level="champion">World Champion</button>
         </div>
       </div>
-      <label class="check"><input type="checkbox" id="call-pocket" checked> Call the pocket for the 8-ball</label>
-      <p class="note">Switching between 1 and 2 players starts a new match.</p>
-      <button id="mode-back" class="primary">Done</button>
+      <h3>Match length: first to</h3>
+      <div class="segmented five">
+        <button data-raceto="1">1</button>
+        <button data-raceto="2">2</button>
+        <button data-raceto="3">3</button>
+        <button data-raceto="5">5</button>
+        <button data-raceto="7">7</button>
+      </div>
+      <div class="names">
+        <label>Player 1 <input id="name0" type="text" maxlength="18" autocomplete="off"></label>
+        <label id="name1-row">Player 2 <input id="name1" type="text" maxlength="18" autocomplete="off" placeholder="Player 2"></label>
+      </div>
+      <label class="check" id="call-row"><input type="checkbox" id="call-pocket" checked> Call the pocket for the 8-ball</label>
+      <button id="setup-start" class="primary">Start match</button>
+      <button id="setup-back">Back</button>
+    </div>
+
+    <div class="panel custom" id="panel-custom" hidden>
+      <h2>Customization</h2>
+      <canvas id="preview" aria-label="Live preview"></canvas>
+      <div class="segmented two preview-pick">
+        <button data-preview="pool">Preview 8-ball</button>
+        <button data-preview="snooker">Preview snooker</button>
+      </div>
+      <div class="tabs" role="tablist">
+        <button data-tab="table" role="tab">Tables</button>
+        <button data-tab="ball" role="tab">Balls</button>
+        <button data-tab="cue" role="tab">Cues</button>
+      </div>
+      <div id="skin-list"></div>
+      <div id="custom-options" hidden></div>
+      <p class="note">Skins change looks only. Every table, ball and cue plays identically.</p>
+      <button id="custom-done" class="primary">Done</button>
+    </div>
+
+    <div class="panel" id="panel-settings" hidden>
+      <h2>Settings</h2>
+      <label class="check"><input type="checkbox" id="set-sound"> Sound effects</label>
+      <label class="range">Volume <input type="range" id="set-volume" min="0" max="100" step="5"></label>
+      <label class="range">Aiming assistance
+        <select id="set-aim">
+          <option value="off">Off</option>
+          <option value="standard">Standard</option>
+          <option value="extended">Extended lines</option>
+          <option value="trajectory">Full trajectory</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="set-targets"> Ring the balls you may hit</label>
+      <button id="set-reset">Reset to defaults</button>
+      <button id="settings-done" class="primary">Done</button>
     </div>
 
     <div class="panel wide" id="panel-help" hidden>
@@ -90,50 +170,77 @@
       <ul>
         <li><b>Mouse:</b> move to aim, press and drag backwards to set power, release to shoot. Right-click or Esc cancels.</li>
         <li><b>Touch:</b> drag on the table to aim, then pull the power bar down and let go.</li>
-        <li><b>Fine aim:</b> mouse wheel or ← →. Power with ↑ ↓, shoot with Space.</li>
+        <li><b>Fine aim:</b> mouse wheel or ← → (hold Shift for finer), or the ‹ › buttons.</li>
+        <li><b>Keys:</b> ↑ ↓ power, Space shoot, A aim assist, H history, hold F to speed up, 1–6 call a pocket, C change it.</li>
         <li><b>Spin:</b> pick where the cue strikes. Top follows, bottom draws back, sides bend off cushions.</li>
       </ul>
-      <h3>Rules</h3>
+      <h3>American 8-ball</h3>
       <ul>
         <li>The first ball legally pocketed after the break gives you solids (1–7) or stripes (9–15).</li>
-        <li>Pocket one of yours and you shoot again. Clear your group, then sink the 8 to win.</li>
+        <li>Clear your group, call a pocket, then sink the 8 there to win. Only the called pocket counts, by any route.</li>
         <li>Fouls (scratch, wrong ball first, no rail after contact) give your opponent ball in hand.</li>
-        <li>Pocketing the 8 early, in the wrong pocket, or on a foul loses the rack.</li>
+        <li>The 8 early, in another pocket, or on a foul loses the rack.</li>
+      </ul>
+      <h3>Snooker</h3>
+      <ul>
+        <li>Pot a red (1), then a nominated colour, and repeat. Yellow 2, green 3, brown 4, blue 5, pink 6, black 7.</li>
+        <li>Colours go back on their spots while reds remain. Then clear the colours from yellow to black.</li>
+        <li>Fouls give your opponent 4 to 7 points. They may play, make you play again, or after a miss replace the balls.</li>
+        <li>Snookered after a foul? You get a free ball.</li>
       </ul>
       <button id="help-back" class="primary">Back</button>
+    </div>
+
+    <div class="panel" id="panel-pause" hidden>
+      <h2>Paused</h2>
+      <button id="pause-resume" class="primary">Resume</button>
+      <button id="pause-restart">Restart frame</button>
+      <button id="pause-custom">Customization</button>
+      <button id="pause-settings">Settings</button>
+      <button id="pause-help">How to play</button>
+      <button id="pause-main">Main menu</button>
     </div>
   </div>
 
   <div class="overlay" id="result">
     <div class="panel">
       <div class="logo" aria-hidden="true"><span>8</span></div>
-      <h2 id="result-title">You win!</h2>
+      <h2 id="result-title">You win</h2>
       <p class="sub" id="result-reason"></p>
       <p class="tally" id="result-score"></p>
       <button id="again" class="primary">Play again</button>
-      <button id="to-menu">Menu</button>
+      <button id="to-menu">Main menu</button>
     </div>
   </div>
 
   <div class="overlay" id="decision">
     <div class="panel">
-      <h2>Illegal break</h2>
+      <h2 id="decision-title">Foul</h2>
       <p class="sub" id="decision-text"></p>
-      <button id="accept-table" class="primary">Play the table</button>
-      <button id="rerack">Re-rack and break</button>
+      <div id="decision-options"></div>
     </div>
   </div>
 
-  <script src="js/config.js"></script>
-  <script src="js/physics.js"></script>
-  <script src="js/rules.js"></script>
-  <script src="js/ai.js"></script>
+  <script src="js/core/tables.js"></script>
+  <script src="js/core/physics.js"></script>
+  <script src="js/rules/pool.js"></script>
+  <script src="js/rules/snooker.js"></script>
+  <script src="js/ai/geometry.js"></script>
+  <script src="js/ai/search.js"></script>
+  <script src="js/ai/pool.js"></script>
+  <script src="js/ai/snooker.js"></script>
+  <script src="js/storage.js"></script>
   <script src="js/audio.js"></script>
-  <script src="js/balls.js"></script>
-  <script src="js/renderer.js"></script>
+  <script src="js/render/skins.js"></script>
+  <script src="js/render/balls.js"></script>
+  <script src="js/render/table.js"></script>
+  <script src="js/render/renderer.js"></script>
+  <script src="js/assist.js"></script>
   <script src="js/game.js"></script>
   <script src="js/input.js"></script>
-  <script src="js/ui.js"></script>
+  <script src="js/ui/hud.js"></script>
+  <script src="js/ui/customize.js"></script>
+  <script src="js/ui/menus.js"></script>
   <script src="js/main.js"></script>
 </body>
 </html>
