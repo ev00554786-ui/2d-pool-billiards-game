@@ -45,6 +45,12 @@
     return false;
   }
 
+  /* A move chosen while nothing was recorded: its path can still be shown, its reasons cannot. */
+  function unrecorded(level, move) {
+    const selected = { ...move, first: move.target };
+    return { level, why: 'unrecorded', candidates: [selected], selected };
+  }
+
   /* Predicted paths for an alternative, computed the first time it is drawn. */
   function pathsFor(plan, candidate) {
     if (!candidate.predicted) {
@@ -139,13 +145,43 @@
     if (!VIEW_MODES.includes(mode) || mode === this.viewMode) return;
     this.settings.aiView = mode;
     CS.storage.save(this.settings);
-    const ai = this.ai;
-    // Switched on while the computer is still thinking: search again, recording.
-    if (mode !== 'normal' && ai && ai.stage === 'think' && !ai.move && !ai.record) {
-      ai.record = true;
-      ai.gen = CS.ai.plan(this.world, this.state, this.config.level, { record: true });
-    }
+    this.followViewMode();
     if (this.ui) this.ui.refresh();
+  };
+
+  /* Bring the computer's turn into line with a mode chosen part way through it. */
+  G.followViewMode = function () {
+    const mode = this.viewMode;
+    const ai = this.ai;
+    if (this.phase === 'ai' && ai) {
+      if (ai.stage === 'think') {
+        // Still searching: start again, recording. A move already found is handled when it is played.
+        if (mode !== 'normal' && !ai.move && !ai.record) {
+          ai.record = true;
+          ai.gen = CS.ai.plan(this.world, this.state, this.config.level, { record: true });
+        }
+        return;
+      }
+      // Chosen but not struck: draw the same move, then wait for the player or carry on.
+      if (mode !== 'normal' && !this.aiPlan) this.showPlan(ai.move);
+      if (mode === 'tutorial') {
+        if (!ai.confirmed) this.holdShot();
+      } else if (ai.stage === 'confirm') this.releaseShot();
+    } else if (mode === 'tutorial' && (this.phase === 'stroke' || this.phase === 'roll') && this.isAI(this.state.turn) && this.ui) {
+      this.ui.toast("Tutorial mode starts with the computer's next shot");
+    }
+  };
+
+  /* Line the computer's cue up on its chosen shot and wait for the player. */
+  G.holdShot = function () {
+    Object.assign(this.ai, { stage: 'confirm', clock: 0 });
+    this.aimAngle = this.ai.move.angle;
+    this.power = 0;
+    if (this.ui) this.ui.setPower(0);
+  };
+
+  G.releaseShot = function () {
+    Object.assign(this.ai, { stage: 'aim', clock: 0, from: this.aimAngle, turn: 0 });
   };
 
   G.cycleViewMode = function () {
@@ -160,17 +196,15 @@
 
   /* The computer has decided. Called before it moves the cue. */
   G.showPlan = function (move) {
-    this.aiPlan = move.analysis ? makePlan(this.world, this.state, move.analysis, move) : null;
+    const analysis = move.analysis || (this.viewMode !== 'normal' ? unrecorded(this.config.level, move) : null);
+    this.aiPlan = analysis ? makePlan(this.world, this.state, analysis, move) : null;
   };
 
   /* Tutorial mode: the computer waits for this. */
   G.confirmShot = function () {
     const ai = this.ai;
     if (this.phase !== 'ai' || !ai || ai.stage !== 'confirm' || this.paused) return false;
-    ai.stage = 'aim';
-    ai.clock = 0;
-    ai.from = this.aimAngle;
-    ai.turn = 0;
+    this.releaseShot();
     ai.confirmed = true;
     this.ui.refresh();
     return true;
@@ -213,7 +247,7 @@
     if (!advice || advice.status === 'stale') return;
     if (A().stateKey(this) !== advice.key) {
       this.advice = this.canAdvise() ? { status: 'stale' } : null;
-      this.aimHeld = false;
+      this.releaseAim();
       this.ui.refresh();
       return;
     }
@@ -239,6 +273,7 @@
     if (A().stateKey(this) !== advice.key) return false;
     this.settleHand();
     const shot = advice.plan.shot;
+    advice.applied = null;
     if (shot.cuePos) {
       this.world.place(0, shot.cuePos);
       this.saveCheckpoint();
@@ -253,17 +288,30 @@
       this.nominationLocked = true;
     }
     this.aimAngle = shot.angle;
-    this.setPower(Math.max(0.015, CS.speedToPower(this.world.table, shot.speed)));
+    this.setPower(Math.max(CS.MIN_SHOT_POWER, CS.speedToPower(this.world.table, shot.speed)));
     this.setSpin(shot.side, shot.vert);
     this.aimHeld = true;
-    advice.applied = true;
+    advice.applied = this.shotSetup();
     this.ui.refresh();
     return true;
   };
 
+  /* Everything about the next stroke that a recommendation sets. */
+  G.shotSetup = function () {
+    return [this.aimAngle, this.power, this.spin.side, this.spin.vert, this.calledPocket, this.nomination].join();
+  };
+
+  /* Is the applied recommendation still exactly what would be played? Any change
+   * by the player detaches it; a changed table discards it (updateAdvice). */
+  G.adviceConfigured = function () {
+    const advice = this.advice;
+    return !!advice && advice.status === 'ready' && this.phase === 'aim' && this.aimHeld &&
+      advice.applied === this.shotSetup();
+  };
+
   G.clearAdvice = function () {
     this.advice = null;
-    this.aimHeld = false;
+    this.releaseAim();
     if (this.ui) this.ui.refresh();
   };
 
@@ -277,7 +325,9 @@
       return planLayer(this.aiPlan, table, show && this.phase === 'ai');
     }
     const advice = this.advice;
-    if (advice && advice.status === 'ready' && this.canAdvise()) return planLayer(advice.plan, table, show);
+    if (advice && advice.status === 'ready' && this.canAdvise() && (!advice.applied || this.adviceConfigured())) {
+      return planLayer(advice.plan, table, show);
+    }
     return null;
   };
 

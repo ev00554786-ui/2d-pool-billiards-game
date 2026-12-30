@@ -8,6 +8,8 @@
   const table = () => CS.tables.pool;
   const groupOf = (n) => (n >= 1 && n <= 7 ? 'solids' : n >= 9 && n <= 15 ? 'stripes' : null);
   const otherGroup = (g) => (g === 'solids' ? 'stripes' : 'solids');
+  // Pocket ids are 0..5, so 0 is a real call.
+  const isPocket = (id) => table().pockets.some((p) => p.id === id);
 
   /* Standard rack: 8 in the middle, one solid and one stripe in the back corners. */
   function createWorld(random = Math.random) {
@@ -191,7 +193,8 @@
       let lost = null;
       if (!shot.wasOnEight) lost = 'The 8-ball was pocketed too early';
       else if (result.foul) lost = scratch ? 'Scratched while pocketing the 8-ball' : 'Fouled while pocketing the 8-ball';
-      else if (state.callPocket && shot.calledPocket !== null && eight.pocket !== shot.calledPocket) {
+      else if (state.callPocket && !isPocket(shot.calledPocket)) lost = 'The 8-ball was pocketed without calling a pocket';
+      else if (state.callPocket && eight.pocket !== shot.calledPocket) {
         lost = 'The 8-ball went into the wrong pocket';
         result.wrongPocket = { called: shot.calledPocket, entered: eight.pocket };
       }

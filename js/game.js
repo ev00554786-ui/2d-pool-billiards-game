@@ -17,6 +17,8 @@
   const STROKE_TIME = 0.1;
   const SETTLE_TIME = 0.35;
   const DEFAULT_PREVIEW_POWER = 0.45;
+  // The weakest stroke the cue will take. Anything less is not a shot.
+  const MIN_SHOT_POWER = (CS.MIN_SHOT_POWER = 0.015);
 
   const ease = (t) => t * t * (3 - 2 * t);
   const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -223,18 +225,25 @@
 
     /* ---------- Human actions ---------- */
 
+    /* Stop holding a recommended line. Its nomination goes back to following the aim. */
+    releaseAim() {
+      if (!this.aimHeld) return;
+      this.aimHeld = false;
+      this.nominationLocked = false;
+    }
+
     aimAt(x, y) {
       const cue = this.world.cue;
       if (this.phase !== 'aim' || Math.hypot(x - cue.x, y - cue.y) < 0.004) return;
       this.aimAngle = Math.atan2(y - cue.y, x - cue.x);
-      this.aimHeld = false;
+      this.releaseAim();
       this.suggestNomination();
     }
 
     nudgeAim(radians) {
       if (this.phase !== 'aim') return;
       this.aimAngle += radians;
-      this.aimHeld = false;
+      this.releaseAim();
       this.suggestNomination();
     }
 
@@ -273,6 +282,8 @@
 
     callPocket(id) {
       if (this.phase !== 'aim' || !this.needsCall()) return;
+      // A different call is a different shot: stop holding a recommended line.
+      if (id !== this.calledPocket) this.aimHeld = false;
       this.calledPocket = id;
       this.choosingPocket = false;
       audio.tick();
@@ -287,6 +298,7 @@
 
     nominate(n) {
       if (this.phase !== 'aim' || !this.nominees().includes(n)) return;
+      if (n !== this.nomination) this.aimHeld = false;
       this.nomination = n;
       this.nominationLocked = true;
       audio.tick();
@@ -314,7 +326,7 @@
     /* Release the cue. Returns false if the shot cannot be taken yet. */
     shoot(power = this.power) {
       if (this.phase !== 'aim' || this.paused) return false;
-      if (power < 0.015) {
+      if (power < MIN_SHOT_POWER) {
         this.setPower(0);
         return false;
       }
@@ -395,6 +407,7 @@
       }
       this.hand = null;
       this.phase = 'aim';
+      this.releaseAim();
       audio.tick();
       this.aimAtBestGuess();
       this.saveCheckpoint();
@@ -517,7 +530,7 @@
         world.events.length = 0;
       }
       if (changed) this.ui.refresh();
-      if (this.rollTime > 60) world.stopAll();
+      if (this.rollTime > CS.MAX_ROLL_TIME) world.stopAll();
       if (world.isMoving()) return;
       this.accumulator = 0;
       this.settle += dt * speedUp;
@@ -554,6 +567,7 @@
         }
         this.decision = res;
         this.phase = 'decision';
+        this.saveCheckpoint(); // the judged table and the choice still to be made
         this.ui.refresh();
         this.ui.showDecision(chooser, res);
         return undefined;
@@ -662,14 +676,14 @@
         if (this.stroke) pull *= 1 - Math.pow(this.stroke.t / STROKE_TIME, 2);
         aim = { angle: this.aimAngle, pull, side: this.spin.side };
         // The visualizer draws its own lines in place of the aiming guide.
-        const covered = (this.phase === 'ai' && this.aiPlan && this.viewMode !== 'normal') || this.aimHeld;
+        const covered = (this.phase === 'ai' && this.aiPlan && this.viewMode !== 'normal') || this.adviceConfigured();
         if (this.phase !== 'stroke' && !covered) {
           // The long previews are a player's aid; the computer shows a plain line.
           let mode = this.settings.aimAssist;
           if (this.phase === 'ai' && mode !== 'off') mode = 'standard';
           guide = CS.assist.guide(this.world, {
             angle: this.aimAngle,
-            power: this.power > 0.02 ? this.power : DEFAULT_PREVIEW_POWER,
+            power: this.power >= MIN_SHOT_POWER ? this.power : DEFAULT_PREVIEW_POWER,
             side: this.spin.side,
             vert: this.spin.vert
           }, mode, this.rules.legalTargets(this.state, this.world));
@@ -703,7 +717,8 @@
         shots: this.shots,
         balls: this.world.balls.map((b) => ({
           n: b.n, x: b.x, y: b.y, active: b.active, orient: b.orient && b.orient.slice()
-        }))
+        })),
+        ...(this.decision && { decision: this.decision })
       };
     }
 
@@ -730,7 +745,13 @@
       this.state = this.rules.cloneState(data.game.state);
       this.world.balls = data.game.balls.map((b) => Object.assign(CS.createBall(b.n, b.x, b.y), b));
       this.started = true;
-      this.startTurn();
+      if (data.game.decision) {
+        this.decision = data.game.decision;
+        this.phase = 'decision';
+        this.saveCheckpoint();
+        this.ui.refresh();
+        this.ui.showDecision(this.state.turn, this.decision);
+      } else this.startTurn();
       return true;
     }
   }

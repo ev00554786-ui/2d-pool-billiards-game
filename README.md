@@ -53,7 +53,8 @@ are saved in the browser. Skins change appearance only.
   with an analysis panel: category, score, angle, power, spin and the reason it
   was chosen. It pauses briefly, then shoots as usual.
 - **Step-by-step tutorial:** the same, but the computer waits until you press
-  **Confirm Shot**.
+  **Confirm Shot**. Switching to it applies to the shot the computer is lining
+  up; once the cue has struck, it starts with its next shot.
 
 *Show other shots considered* adds, faintly, the best try of other ideas the
 search really evaluated, coloured by type (green direct, purple bank, blue kick,
@@ -63,8 +64,9 @@ orange combination, pink cannon or kiss, grey safety).
 **Apply Recommendation** sets the aim, power, spin, call or nomination (and the
 cue ball position when you have ball in hand) but never shoots. Then press
 Shoot or Space, or drag back and release to use your own power; a click on the
-table returns to free aiming. A recommendation is discarded when the table
-changes.
+table returns to free aiming. If you then change the power, spin, aim, call or
+nomination, the recommendation is no longer shown as set up, and Apply restores
+it. It is discarded when the table changes.
 
 Line key: white is the cue ball, gold the object ball, blue and orange the same
 balls after a cushion, diamonds are cushion contacts and the red dot is the first
@@ -107,7 +109,7 @@ continuous collision detection, so fast balls never pass through each other.
 break gives the incoming player the choice to accept, re-rack or make the
 breaker go again; scratch, wrong ball first and no rail after contact are fouls
 (ball in hand); the 8 must go in the called pocket, by any route; the 8 early,
-in another pocket or on a foul loses.
+without a call, in another pocket or on a foul loses.
 
 **Snooker:** red and nominated colour alternately, colours respotted while reds
 remain, then yellow to black; fouls score 4–7 to the opponent; play-again and
@@ -125,7 +127,7 @@ rules and physics, with an execution error that shrinks as the level rises.
 ## Tests
 
 ```bash
-node --test tests/*.test.js     # geometry, physics, rules, visualizer (Node 18+)
+node --test tests/*.test.js     # geometry, physics, rules, visualizer, regressions (Node 18+)
 node tests/e2e.js [shots-dir]   # the real UI in Chromium (needs Playwright)
 node tests/selfplay.js snooker 4 champion professional   # computer matches
 ```

@@ -111,6 +111,9 @@
     const chosen = analysis.selected;
     const all = analysis.candidates;
     const reasons = [];
+    if (analysis.why === 'unrecorded') {
+      return ['This shot was chosen while the visualizer was off, so its reasons were not recorded.'];
+    }
     const score = scoreOf(chosen);
     // Pots that kept the turn, other than the chosen line of play.
     const sameIdea = (c) => c.kind === chosen.kind && c.target === chosen.target && c.pocket === chosen.pocket;

@@ -98,7 +98,8 @@
       this.panel = panel;
       if (back) this.back = back;
       this.game.paused = true;
-      this.game.setPower(0);
+      // Drop a half-charged shot, but leave an applied recommendation as set up.
+      if (!this.game.adviceConfigured()) this.game.setPower(0);
       this.game.fast = false;
       $('menu').classList.add('show');
       for (const name of PANELS) $(`panel-${name}`).hidden = name !== panel;

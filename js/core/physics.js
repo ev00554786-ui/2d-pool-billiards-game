@@ -505,5 +505,6 @@
     return Math.pow(Math.max(0, Math.min(1, (v - minSpeed) / (maxSpeed - minSpeed))), 1 / 1.8);
   };
 
-  Object.assign(CS, { World, createBall, isBallMoving, powerToSpeed, speedToPower, MAX_TIP_OFFSET: 0.5 });
+  // A stroke still rolling after MAX_ROLL_TIME seconds is stopped where it is.
+  Object.assign(CS, { World, createBall, isBallMoving, powerToSpeed, speedToPower, MAX_TIP_OFFSET: 0.5, MAX_ROLL_TIME: 60 });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -19,6 +19,10 @@
     if (e.detail) e.currentTarget.blur();
   });
 
+  const SET_UP = 'Recommendation set up: press Shoot or Space, or click the table to aim freely';
+  const AIM_HELD = 'Aim line held: drag back and release, or click the table to aim freely';
+  const MOVE_CUE = '. Drag the cue ball to move it';
+
   class HUD {
     constructor(game) {
       this.game = game;
@@ -96,6 +100,7 @@
       const g = this.game;
       const { state, world } = g;
       const live = g.phase !== 'idle' && g.phase !== 'over';
+      this.shownSetUp = g.adviceConfigured();
       const skinKey = JSON.stringify([g.settings.skins, g.settings.custom]);
       document.body.dataset.game = g.config.discipline;
 
@@ -131,6 +136,12 @@
       $('turn-title').textContent = title;
       $('turn-hint').textContent = hint;
       $('turn-info').textContent = this.info();
+      document.querySelectorAll('.title-room').forEach((room, p) => {
+        room.textContent = `${this.who(p)} · ${g.snooker ? 'Break' : '8-ball'}`;
+      });
+      // The panel keeps room for the longest hints, so a new one never moves the table (style.css).
+      $('turn').dataset.roomDeclared = `${g.snooker ? 'Nominated: yellow. ' : 'Called: bottom middle pocket. '}${SET_UP}`;
+      $('turn').dataset.roomInHand = `${SET_UP}${MOVE_CUE}`;
 
       const aiming = g.phase === 'aim';
       $('power').classList.toggle('disabled', !aiming);
@@ -209,6 +220,11 @@
       return `On: ${on} · Reds: ${reds} · Remaining: ${g.rules.pointsRemaining(state, world)} · Lead: ${ahead}`;
     }
 
+    who(player) {
+      const g = this.game;
+      return g.isYou(player) ? 'Your turn' : `${g.name(player)} to play`;
+    }
+
     status() {
       const g = this.game;
       const s = g.state;
@@ -216,7 +232,7 @@
       if (g.phase === 'over') {
         return [`${g.name(g.winner)} ${g.verb(g.winner, 'win', 'wins')}`, g.matchOver ? 'Match over' : 'Frame over'];
       }
-      const who = g.isYou(s.turn) ? 'Your turn' : `${g.name(s.turn)} to play`;
+      const who = this.who(s.turn);
       const touch = root.matchMedia('(pointer: coarse)').matches;
 
       if (g.phase === 'roll' || g.phase === 'stroke') return [who, 'Balls in motion…'];
@@ -229,9 +245,9 @@
         const area = g.zone === 'd' ? ' in the D' : g.zone === 'kitchen' ? ' behind the line' : '';
         return [who, `Ball in hand: ${touch ? 'drag' : 'click'} to place the cue ball${area}`];
       }
-      const shoot = g.aimHeld ? 'Recommendation set up: press Shoot or Space, or click the table to aim freely'
-        : touch ? 'Drag to aim, pull the power bar to shoot' : 'Aim, then drag back and release';
-      const move = s.ballInHand ? '. Drag the cue ball to move it' : '';
+      const shoot = g.adviceConfigured() ? SET_UP
+        : touch ? 'Drag to aim, pull the power bar to shoot' : g.aimHeld ? AIM_HELD : 'Aim, then drag back and release';
+      const move = s.ballInHand ? MOVE_CUE : '';
       if (s.breakShot) return [`${who} · Break`, `${shoot}${move}`];
       if (g.needsCall()) {
         return [`${who} · 8-ball`, g.callingPocket

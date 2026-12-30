@@ -65,7 +65,8 @@
     last = now;
     game.update(dt);
     const stage = game.ai ? game.ai.stage : '';
-    if (game.phase !== lastPhase || stage !== lastStage) {
+    // Also when the shot stops, or starts again, being the one the HUD shows as set up.
+    if (game.phase !== lastPhase || stage !== lastStage || game.adviceConfigured() !== hud.shownSetUp) {
       lastPhase = game.phase;
       lastStage = stage;
       hud.refresh();

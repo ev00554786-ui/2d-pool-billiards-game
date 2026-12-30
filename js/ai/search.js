@@ -480,7 +480,10 @@
     if (state.ballInHand) {
       cuePos = placement(copy, state, game, level);
       Object.assign(copy.cue, { x: cuePos.x, y: cuePos.y, active: true });
+      // Placing counts as thinking; the frame drawn while suspended does not.
+      spent += now() - resumed;
       yield;
+      resumed = now();
     }
 
     let found = yield* timed(potSearch(copy, state, game, level, clock, log));

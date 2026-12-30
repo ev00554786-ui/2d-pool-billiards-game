@@ -97,7 +97,7 @@
     let first = null;
     w.strike(aim.angle, CS.powerToSpeed(w.table, aim.power), aim.side, aim.vert);
     let since = 0;
-    for (let t = 0; t < 10 && w.isMoving(); ) {
+    for (let t = 0; t <= CS.MAX_ROLL_TIME && w.isMoving(); ) {
       const dt = w.step();
       t += dt;
       since += dt;
@@ -144,7 +144,7 @@
     if (mode === 'off' || !world.cue.active) return null;
     if (mode !== 'trajectory') return geometric(world, aim, mode === 'extended', legal);
     const balls = world.balls.reduce((s, b) => s + (b.active ? b.x * (b.n + 1) + b.y * (b.n + 7) : 0), 0);
-    const key = [world.table.id, balls.toFixed(5), aim.angle.toFixed(5), aim.power.toFixed(3), aim.side.toFixed(3), aim.vert.toFixed(3)].join();
+    const key = [world.table.id, balls.toFixed(5), aim.angle.toFixed(5), aim.power.toFixed(5), aim.side.toFixed(5), aim.vert.toFixed(5)].join();
     if (key !== cacheKey) {
       cacheKey = key;
       cacheValue = simulated(world, aim);

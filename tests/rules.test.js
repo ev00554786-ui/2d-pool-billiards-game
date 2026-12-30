@@ -134,6 +134,48 @@ test('8-ball early, on a scratch, or with the last group ball loses; a plain scr
   assert.ok(r.foul);
 });
 
+test('an 8-ball win needs a valid called pocket, at the rule level', () => {
+  const potted = (called, entered = 0, more = []) =>
+    judge(cleared(), { first: 8, pocketed: [{ n: 8, pocket: entered }, ...more], called });
+  // Correct and wrong calls; pocket 0 is a real call, not a missing one.
+  for (let id = 0; id < 6; id++) assert.equal(potted(id, id).winner, 0, `called and entered ${id}`);
+  assert.equal(potted(0, 3).winner, 1);
+  assert.deepEqual(potted(0, 3).wrongPocket, { called: 0, entered: 3 });
+  // Missing, null, undefined or not a pocket: never a win, and no pocket is reported as "called".
+  for (const called of [null, undefined, -1, 6, 7, 1.5, '0', NaN, false]) {
+    const r = potted(called);
+    assert.equal(r.winner, 1, `called ${String(called)}`);
+    assert.equal(r.wrongPocket, null);
+    assert.match(r.reason, /without calling/);
+  }
+  const g = cleared();
+  const shot = pool.createShot(g.state, g.world); // no declaration at all
+  Object.assign(shot, { firstHit: 8, pocketed: [{ n: 8, pocket: 0 }] });
+  assert.equal(pool.evaluate(g.state, g.world, shot).winner, 1);
+  // A scratch with the 8 still loses, even with the right call.
+  assert.match(potted(0, 0, [{ n: 0, pocket: 2 }]).reason, /Scratched/);
+});
+
+test('with called pockets off, the 8-ball needs no call', () => {
+  const g = cleared();
+  g.state.callPocket = false;
+  for (const called of [null, undefined, 4]) {
+    g.state.turn = 0;
+    assert.equal(judge(g, { first: 8, pocketed: [{ n: 8, pocket: 0 }], called }).winner, 0);
+  }
+});
+
+test('the 8-ball too early or on the break is judged as before, call or no call', () => {
+  assert.match(judge(midGame(), { first: 1, pocketed: [8] }).reason, /too early/);
+  const state = pool.createState({ breaker: 0 });
+  const world = pool.createWorld(seeded(5));
+  world.ball(8).active = false;
+  const r = judge({ state, world }, { first: 1, pocketed: [8], railBalls: 4 });
+  assert.equal(r.winner, null);
+  assert.deepEqual(r.spotted, [8]);
+  assert.equal(world.ball(8).active, true);
+});
+
 test('declaration is only needed for the 8-ball, and only when the option is on', () => {
   assert.equal(pool.declarationNeeded(midGame().state, midGame().world), null);
   const g = cleared();

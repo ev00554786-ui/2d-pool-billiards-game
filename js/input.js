@@ -9,15 +9,18 @@
   function bindInput(game, renderer, elements) {
     const { canvas, meter, spin } = elements;
     let drag = null;     // mouse power drag on the table
+    let pulling = null;  // power bar pull
     let touching = false;
 
     const unlock = () => CS.audio.unlock();
     window.addEventListener('pointerdown', unlock, true);
     window.addEventListener('keydown', unlock, true);
 
+    /* Drop every gesture that is charging a shot, so letting go cannot fire it. */
     const cancel = () => {
       drag = null;
-      game.aimHeld = false;
+      pulling = null;
+      game.releaseAim();
       game.setPower(0);
     };
     const reach = () => renderer.px(18);
@@ -94,22 +97,28 @@
 
     /* ---------- Power bar ---------- */
 
-    let pulling = null;
     meter.addEventListener('pointerdown', (e) => {
       if (game.paused || game.phase !== 'aim') return;
+      if (e.button === 2) { cancel(); return; } // as on the table
+      if (e.button !== 0) return;
       e.preventDefault();
       meter.setPointerCapture(e.pointerId);
       pulling = { y: e.clientY, height: meter.querySelector('.track').clientHeight };
     });
     meter.addEventListener('pointermove', (e) => {
-      if (pulling) game.setPower((e.clientY - pulling.y) / (pulling.height * 0.9));
+      if (!pulling) return;
+      // A right button pressed during the pull arrives as a move.
+      if (e.buttons & 2) cancel();
+      else game.setPower((e.clientY - pulling.y) / (pulling.height * 0.9));
     });
     meter.addEventListener('pointerup', () => {
       if (!pulling) return;
       pulling = null;
       game.shoot();
     });
-    meter.addEventListener('pointercancel', () => { pulling = null; cancel(); });
+    meter.addEventListener('pointercancel', cancel);
+    // No native menu. This also fires for a long press, which must not cancel a pull.
+    meter.addEventListener('contextmenu', (e) => e.preventDefault());
 
     /* ---------- Spin ---------- */
 
@@ -138,7 +147,7 @@
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        if (drag || (game.phase === 'aim' && game.power > 0)) cancel();
+        if (drag || pulling || (game.phase === 'aim' && game.power > 0)) cancel();
         else elements.togglePause();
         return;
       }

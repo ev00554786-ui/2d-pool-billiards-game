@@ -53,21 +53,26 @@
 
       $('btn-confirm').hidden = !waiting;
       const ready = !!advice && advice.status === 'ready' && g.canAdvise();
+      const configured = g.adviceConfigured();
+      // Applied, then altered by the player: kept for re-applying, but not shown as set up.
+      const changed = !plan && ready && !!advice.applied && !configured;
       $('btn-apply').hidden = !ready;
-      $('btn-shoot').hidden = !(ready && advice.applied && g.aimHeld);
+      $('btn-shoot').hidden = !(ready && configured);
       $('insight-close').hidden = !advice;
       if (panel.hidden) { this.key = ''; return; }
 
       const shown = plan || (advice && advice.status === 'ready' ? advice.plan : null);
       if (shown && !shown.id) shown.id = ++serial;
-      $('insight-title').textContent = plan ? "Computer's shot" : advice ? 'Recommended shot' : 'Shot analysis';
+      $('insight-title').textContent = plan ? "Computer's shot" : changed ? 'Shot changed' : advice ? 'Recommended shot' : 'Shot analysis';
 
-      const key = [mode, shown && shown.id, advice && advice.status, g.settings.showCandidates, g.upright, g.phase === 'ai'].join('|');
+      const key = [mode, shown && shown.id, advice && advice.status, g.settings.showCandidates, g.upright, g.phase === 'ai', changed].join('|');
       if (key === this.key) return;
       const scroll = $('insight-body').scrollTop;
       const same = this.key.split('|')[1] === key.split('|')[1];
       this.key = key;
-      $('insight-body').replaceChildren(...(shown ? this.details(shown, !!plan) : this.placeholder(advice, mode)));
+      const body = shown ? this.details(shown, !!plan) : this.placeholder(advice, mode);
+      if (changed) body.unshift(el('p', 'note warn', 'You have changed the shot, so this recommendation is no longer set up. Apply restores it.'));
+      $('insight-body').replaceChildren(...body);
       $('insight-body').scrollTop = same ? scroll : 0;
     }
 
@@ -145,7 +150,8 @@
       const object = CS.insight.subject(chosen, predicted);
       const rows = [
         ['Category', CS.analysis.KINDS[chosen.kind]],
-        [score ? score.label : 'Evaluation score', score ? String(Math.round(score.value)) : 'Not scored at this level'],
+        [score ? score.label : 'Evaluation score', score ? String(Math.round(score.value))
+          : analysis.why === 'unrecorded' ? 'Not recorded' : 'Not scored at this level'],
         ['Aim angle', stroke.angle],
         ['Power', stroke.power],
         ['Spin', this.spin(shot)]
@@ -182,7 +188,7 @@
           'and the solid lines show the shot as it will really run. The dotted gold line is what it meant to do.'));
       }
       if (predicted.outcome.foul) nodes.push(el('p', 'note warn', `Predicted for this stroke: foul. ${predicted.outcome.foul}.`));
-      nodes.push(...this.candidates(plan));
+      if (analysis.why !== 'unrecorded') nodes.push(...this.candidates(plan));
       nodes.push(el('p', 'note legend', 'White: cue ball. Gold: object ball. Blue and orange: after a cushion. ◆ cushion contact. Red dot: ball contact.'));
       return nodes;
     }

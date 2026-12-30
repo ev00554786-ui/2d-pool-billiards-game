@@ -16,7 +16,12 @@ async function open(browser, options) {
   page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('dialog', (d) => d.accept());
   await page.goto(url);
-  await page.waitForFunction(() => window.CueSports && CueSports.app);
+  // Ready means the main menu can be used: it fades in, and is hidden until then.
+  await page.waitForFunction(() => {
+    if (!window.CueSports || !CueSports.app) return false;
+    const menu = getComputedStyle(document.getElementById('menu'));
+    return menu.visibility === 'visible' && menu.opacity === '1';
+  });
   return page;
 }
 
@@ -112,10 +117,19 @@ async function step(name, fn) {
   const page = await open(browser, { viewport: { width: 1280, height: 760 } });
 
   await step('main menu offers both games, both opponents, customization and settings', async () => {
-    for (const label of ['American 8-Ball', 'Snooker', 'Play Against AI', 'Local Multiplayer', 'Customization', 'Settings']) {
-      assert.ok(await page.getByRole('button', { name: new RegExp(`^${label}`) }).first().isVisible(), label);
-    }
+    const offers = async (p) => {
+      for (const label of ['American 8-Ball', 'Snooker', 'Play Against AI', 'Local Multiplayer', 'Customization', 'Settings']) {
+        assert.ok(await p.getByRole('button', { name: new RegExp(`^${label}`) }).first().isVisible(), label);
+      }
+    };
+    await offers(page);
     await snap(page, 'menu');
+    // Start-up is not a race: the same holds on every fresh visit.
+    for (let visit = 0; visit < 10; visit++) {
+      const fresh = await open(browser);
+      await offers(fresh);
+      await fresh.context().close();
+    }
   });
 
   await step('match setup has five AI levels and player names', async () => {
@@ -561,11 +575,13 @@ async function step(name, fn) {
     await snap(phone, 'phone-aim');
     const box = await phone.locator('#power .track').boundingBox();
     const x = box.x + box.width / 2;
+    const beforeShot = await phone.evaluate(() => CueSports.app.renderer.canvas.height);
     await touch('touchStart', { x, y: box.y + 4 });
     for (let i = 1; i <= 6; i++) await touch('touchMove', { x, y: box.y + 4 + (box.height * 0.9 * i) / 6 });
     await touch('touchEnd');
     assert.match(await phase(phone), /stroke|roll/);
     const during = await phone.evaluate(() => CueSports.app.renderer.canvas.height);
+    assert.equal(during, beforeShot, 'same table size before and during a shot');
     await settle(phone);
     await phone.waitForTimeout(100);
     assert.equal(await phone.evaluate(() => CueSports.app.renderer.canvas.height), during, 'same table size during and after a shot');
@@ -834,6 +850,303 @@ async function step(name, fn) {
       assert.ok(fit.height > 140, `${name}: table only ${fit.height}px high`);
       await p.context().close();
     }
+  });
+
+  /* ---------- Regressions ---------- */
+
+  const local = async (discipline = 'pool', options) => {
+    const p = await open(browser, options);
+    await start(p, { discipline });
+    // The menu fades out; raw mouse input before then would land on it.
+    await p.locator('#menu').waitFor({ state: 'hidden' });
+    return p;
+  };
+  /* Where to hold the power bar to charge to about `power`. */
+  const powerBar = async (p) => {
+    const box = await p.locator('#power .track').boundingBox();
+    const x = box.x + box.width / 2;
+    return { x, top: box.y + 4, at: (power) => box.y + 4 + box.height * 0.9 * power };
+  };
+  const state = (p) => game(p, (g) => ({ phase: g.phase, power: g.power, shots: g.shots, paused: g.paused }));
+  const idle = { phase: 'aim', power: 0, shots: 0, paused: false };
+
+  await step('Escape and right-click cancel a charge for good, however it was started', async () => {
+    const p = await local();
+    const bar = await powerBar(p);
+    const still = async (what) => {
+      await p.waitForTimeout(150);
+      assert.deepEqual(await state(p), idle, what);
+    };
+    const pull = async (to) => {
+      await p.mouse.move(bar.x, bar.top);
+      await p.mouse.down();
+      if (to) await p.mouse.move(bar.x, bar.at(to), { steps: 5 });
+    };
+    // Power bar, part way down.
+    await pull(0.6);
+    assert.ok((await state(p)).power > 0.5);
+    await p.keyboard.press('Escape');
+    assert.equal((await state(p)).power, 0);
+    await p.mouse.move(bar.x, bar.at(0.63));
+    await p.mouse.up();
+    await still('Escape on the power bar');
+    // Pressed and not yet moved.
+    await pull();
+    await p.keyboard.press('Escape');
+    await p.mouse.move(bar.x, bar.at(0.5));
+    await p.mouse.up();
+    await still('Escape before moving');
+    // Right button while pulling the bar.
+    await pull(0.5);
+    await p.mouse.down({ button: 'right' }); // no movement in between
+    await p.mouse.up({ button: 'right' });
+    await p.mouse.move(bar.x, bar.at(0.7));
+    await p.mouse.up();
+    await still('right-click on the power bar');
+    // A cancelled pointer.
+    await pull(0.5);
+    await p.dispatchEvent('#power', 'pointercancel');
+    await p.mouse.move(bar.x, bar.at(0.7));
+    await p.mouse.up();
+    await still('pointercancel');
+    // Dragging back on the table.
+    const from = await at(p, 1.0, 0.63);
+    const back = await at(p, 0.7, 0.63);
+    await p.mouse.move(from.x, from.y);
+    await p.mouse.down();
+    await p.mouse.move(back.x, back.y, { steps: 5 });
+    assert.ok((await state(p)).power > 0.2);
+    await p.keyboard.press('Escape');
+    await p.mouse.move(back.x - 30, back.y);
+    await p.mouse.up();
+    await still('Escape while dragging on the table');
+    // Charged by keyboard.
+    await p.keyboard.press('ArrowDown');
+    await p.keyboard.press('Escape');
+    await p.keyboard.press(' ');
+    await still('Escape after keyboard power');
+    // With nothing charging, Escape is the pause key again.
+    await p.keyboard.press('Escape');
+    assert.equal((await state(p)).paused, true);
+    await p.keyboard.press('Escape');
+    // And a new gesture works.
+    await pull(0.5);
+    await p.mouse.up();
+    assert.match(await phase(p), /stroke|roll/);
+    await settle(p);
+    await p.context().close();
+
+    const phone = await local('pool', { ...devices['iPhone 13'] });
+    const cdp = await phone.context().newCDPSession(phone);
+    const touch = (type, y) => cdp.send('Input.dispatchTouchEvent',
+      { type, touchPoints: y === undefined ? [] : [{ x: meter.x, y }] });
+    const meter = await powerBar(phone);
+    await touch('touchStart', meter.top);
+    await touch('touchMove', meter.at(0.5));
+    await touch('touchCancel');
+    await phone.waitForTimeout(200);
+    assert.deepEqual(await state(phone), idle, 'touch cancel');
+    // Holding still on the bar (a long press) is still a pull.
+    await touch('touchStart', meter.top);
+    await touch('touchMove', meter.at(0.5));
+    await phone.dispatchEvent('#power', 'contextmenu');
+    assert.ok((await state(phone)).power > 0.4, 'a long press keeps the charge');
+    await touch('touchEnd');
+    assert.match(await phase(phone), /stroke|roll/);
+    await phone.context().close();
+  });
+
+  await step('a preview at 2% power shows the 2% stroke', async () => {
+    const p = await local();
+    const before = await game(p, (g) => {
+      g.settings.aimAssist = 'trajectory';
+      g.world.place(0, { x: 0.6, y: g.world.table.H / 2 });
+      g.aimAngle = 0;
+      return g.world.cue.x;
+    });
+    await p.keyboard.press('Shift+ArrowDown');
+    await p.keyboard.press('Shift+ArrowDown');
+    const shown = await game(p, (g) => g.view().guide.lines.map((l) => l.points.at(-1)));
+    assert.equal(shown.length, 1, 'only the cue ball is shown moving');
+    await p.keyboard.press(' ');
+    await settle(p);
+    const cue = await game(p, (g) => [g.world.cue.x, g.world.cue.y]);
+    assert.ok(cue[0] - before < 0.1, `rolled ${cue[0] - before} m`);
+    assert.ok(Math.hypot(cue[0] - shown[0][0], cue[1] - shown[0][1]) < 0.0015);
+    await p.context().close();
+  });
+
+  await step('a changed shot is never shown as the recommended one', async () => {
+    const p = await local();
+    await layout(p, { 0: [1.27, 0.7], 8: [1.27, 0.25], 9: [2.0, 0.85] }, { turn: 0, groups: ['solids', 'stripes'] });
+    await p.click('#btn-advise');
+    await p.waitForFunction(() => CueSports.app.game.advice && CueSports.app.game.advice.status === 'ready', null, { timeout: 60000 });
+    const shootShown = () => p.locator('#btn-shoot').isVisible();
+    const setUp = () => game(p, (g) => ({ setup: g.shotSetup(), overlay: !!g.insightLayer() }));
+    await p.click('#btn-apply');
+    const applied = await setUp();
+    assert.ok(applied.overlay && await shootShown());
+    const pocket = await game(p, (g) => g.calledPocket);
+
+    const changes = [
+      ['the called pocket', () => p.click(`#pocket-pick [data-pocket="${(pocket + 1) % 6}"]`)],
+      ['power by key', () => p.keyboard.press('ArrowDown')],
+      ['aim by key', () => p.keyboard.press('ArrowLeft')],
+      ['spin', async () => {
+        const box = await p.locator('#spin').boundingBox();
+        await p.mouse.click(box.x + box.width * 0.85, box.y + box.height * 0.2);
+      }]
+    ];
+    for (const [what, change] of changes) {
+      await change();
+      await p.locator('#btn-shoot').waitFor({ state: 'hidden' });
+      assert.equal((await setUp()).overlay, false, `${what}: old trajectory still drawn`);
+      assert.match(await text(p, '#insight-title'), /Shot changed/, what);
+      assert.doesNotMatch(await text(p, '#turn-hint'), /Recommendation set up/, what);
+      await p.click('#btn-apply');
+      assert.deepEqual(await setUp(), applied, `${what}: re-applied`);
+      assert.ok(await shootShown(), what);
+    }
+    // Pausing to look at something does not undo it.
+    await p.click('#btn-pause');
+    await p.click('#pause-resume');
+    assert.deepEqual(await setUp(), applied);
+    assert.equal(await game(p, (g) => g.shots), 1);
+    await snap(p, 'advice-reapplied');
+    await p.click('#btn-shoot');
+    await settle(p);
+    assert.match(await text(p, '#result-reason'), /pocketed legally/);
+    await p.context().close();
+  });
+
+  await step('the table keeps one size through every hint, title and shot', async () => {
+    const touchScreen = (width, height) => ({ viewport: { width, height }, hasTouch: true, isMobile: true });
+    const views = [['iPhone 13', { ...devices['iPhone 13'] }], ['360x640', touchScreen(360, 640)], ['390x844', touchScreen(390, 844)],
+      ['844x390', touchScreen(844, 390)], ['820x1180', touchScreen(820, 1180)], ['1280x760', { viewport: { width: 1280, height: 760 } }],
+      ['1920x1080', { viewport: { width: 1920, height: 1080 } }]];
+    for (const [name, options] of views) {
+      for (const discipline of ['pool', 'snooker']) {
+        const p = await open(browser, options);
+        await start(p, { discipline });
+        // With the analysis panel shut (normal) and open (tutorial); only opening it may resize.
+        // Usual names, then the longest a player can give.
+        const names = { usual: ['', ''], longest: ['W'.repeat(18), 'M'.repeat(18)] };
+        for (const [mode, who] of [['normal', 'usual'], ['normal', 'longest'], ['tutorial', 'longest']]) {
+        const seen = await p.evaluate(async ([mode, players]) => {
+          const { game, hud, renderer } = CueSports.app;
+          const frames = () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+          const sizes = new Set();
+          game.paused = true; // the states below are only for show
+          game.settings.aiView = mode;
+          game.config.names = players;
+          hud.refresh();
+          await frames();
+          const note = async () => {
+            await frames();
+            sizes.add(`${renderer.portrait} ${renderer.canvas.width}x${renderer.canvas.height}`);
+          };
+          await note();
+          // Every wording the panel can show, produced by the panel's own code.
+          const real = { needsCall: game.needsCall, needsNomination: game.needsNomination, adviceConfigured: game.adviceConfigured };
+          const before = { breakShot: game.state.breakShot, ballInHand: game.state.ballInHand };
+          const wordings = new Set();
+          const states = [['aim'], ['place'], ['roll'], ['decision'], ['ai', 'think']];
+          if (mode === 'tutorial') states.push(['ai', 'confirm']);
+          for (const [phase, stage] of states) {
+            for (let bits = 0; bits < 128; bits++) {
+              game.phase = phase;
+              game.ai = stage ? { stage } : null;
+              game.state.turn = bits & 1;
+              game.state.breakShot = !!(bits & 2);
+              game.state.ballInHand = !!(bits & 4);
+              game.aimHeld = !!(bits & (8 | 64));
+              game.adviceConfigured = () => !!(bits & 8);
+              game.needsCall = () => !game.snooker && !!(bits & 16);
+              game.needsNomination = () => game.snooker && !!(bits & 16);
+              game.calledPocket = bits & 32 ? 4 : null;
+              game.nomination = bits & 32 ? 2 : null;
+              const [title, hint] = hud.status();
+              document.getElementById('turn-title').textContent = title;
+              document.getElementById('turn-hint').textContent = hint;
+              // Layout only needs measuring when the words are new.
+              if (!wordings.has(`${title}|${hint}`)) {
+                wordings.add(`${title}|${hint}`);
+                await note();
+              }
+            }
+          }
+          Object.assign(game, real, { phase: 'aim', ai: null, paused: false, aimHeld: false, calledPocket: null, nomination: null });
+          Object.assign(game.state, before, { turn: 0 });
+          hud.refresh();
+          await note();
+          return [...sizes];
+        }, [mode, names[who]]);
+        assert.equal(seen.length, 1, `${name} ${discipline} ${mode}, ${who} names: ${seen}`);
+        }
+        await game(p, (g) => { g.settings.aiView = 'normal'; CueSports.app.hud.refresh(); });
+        await p.waitForTimeout(100);
+        // And through a real stroke.
+        const size = () => p.evaluate(() => `${CueSports.app.renderer.canvas.width}x${CueSports.app.renderer.canvas.height}`);
+        const atRest = await size();
+        await game(p, (g) => g.shoot(0.5));
+        await p.waitForTimeout(250);
+        assert.equal(await size(), atRest, `${name} ${discipline}: resized during the shot`);
+        await settle(p);
+        await p.waitForTimeout(100);
+        assert.equal(await size(), atRest, `${name} ${discipline}: resized after the shot`);
+        const outside = await p.evaluate(() => [...document.querySelectorAll('#player0, #player1, #turn, #table, #power, #bar button')]
+          .filter((node) => node.offsetParent && getComputedStyle(node).visibility === 'visible')
+          .filter((node) => {
+            const r = node.getBoundingClientRect();
+            return r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1;
+          }).map((node) => node.id));
+        assert.deepEqual(outside, [], `${name} ${discipline}: off screen`);
+        assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+        await p.context().close();
+      }
+    }
+  });
+
+  await step('changing the viewing mode mid-turn keeps the screen and the computer in step', async () => {
+    const p = await open(browser);
+    await computerTurn(p, 'beginner');
+    const confirmShown = () => p.locator('#btn-confirm').isVisible();
+    await p.waitForFunction(() => CueSports.app.game.ai && CueSports.app.game.ai.stage === 'aim', null, { timeout: 30000 });
+    await view(p, 'tutorial');
+    await p.locator('#btn-confirm').waitFor();
+    await p.waitForTimeout(2500);
+    assert.equal(await game(p, (g) => g.ai.stage), 'confirm', 'no stroke without confirmation');
+    assert.equal(await game(p, (g) => g.shots), 1);
+    assert.match(await text(p, '#insight'), /were not recorded/);
+    assert.equal(await game(p, (g) => !!g.insightLayer()), true);
+    await p.click('#btn-view'); // tutorial -> normal
+    assert.equal(await confirmShown(), false);
+    await p.waitForFunction(() => CueSports.app.game.shots === 2, null, { timeout: 15000 });
+    await settle(p);
+    await p.context().close();
+  });
+
+  await step('reloading during a foul decision brings the decision back', async () => {
+    const p = await local('snooker');
+    await game(p, (g) => { g.aimAngle = Math.PI; g.shoot(0.1); });
+    await settle(p);
+    assert.equal(await phase(p), 'decision');
+    const saved = await game(p, (g) => JSON.stringify(g.serialize()));
+    await p.context().close();
+
+    const context = await browser.newContext();
+    const next = await context.newPage();
+    next.on('pageerror', (e) => errors.push(e.stack || String(e)));
+    await next.addInitScript((data) => { window.claude = { hot: { data: JSON.parse(data) } }; }, saved);
+    await next.goto(url);
+    await next.locator('#pause-resume').click();
+    assert.equal(await phase(next), 'decision');
+    assert.equal(await next.locator('#decision-options button').count(), 3);
+    assert.deepEqual(await game(next, (g) => g.state.scores), [0, 4]);
+    await next.click('[data-option="replace"]');
+    // The missed stroke was the break-off, so the cue ball is in hand again.
+    assert.deepEqual(await game(next, (g) => [g.phase, g.state.turn, g.state.ballInHand, ...g.state.scores]), ['place', 0, true, 0, 4]);
+    await context.close();
   });
 
   await browser.close();
