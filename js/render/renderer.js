@@ -36,10 +36,13 @@
       this.layout();
     }
 
-    resize(cssW, cssH) {
+    /* room: the space there would be without side panels, which decides which way
+     * up the table goes, so that opening one never turns the table round. */
+    resize(cssW, cssH, roomW = cssW, roomH = cssH) {
       if (cssW < 10 || cssH < 10) return;
       this.width = cssW;
       this.height = cssH;
+      this.room = [roomW, roomH];
       this.layout();
     }
 
@@ -55,7 +58,8 @@
       // Stand the table upright when that gives a bigger picture.
       const flat = Math.min(w / TW, h / TH);
       const upright = Math.min(w / TH, h / TW);
-      this.portrait = this.rotate && upright > flat * 1.08;
+      const [rw, rh] = this.room || [this.width, this.height];
+      this.portrait = this.rotate && Math.min(rw / TH, rh / TW) > Math.min(rw / TW, rh / TH) * 1.08;
       this.scale = this.portrait ? upright : flat;
       this.ox = (w - (this.portrait ? TH : TW) * this.scale) / 2;
       this.oy = (h - (this.portrait ? TW : TH) * this.scale) / 2;
@@ -124,6 +128,7 @@
       if (view.targets) this.drawRings(g, world, view.targets, view.time || 0);
       if (view.nominated) this.drawNominated(g, world, view.nominated);
       if (view.guide) this.drawGuide(g, view.guide);
+      if (view.overlay) this.drawGuide(g, view.overlay);
       if (view.aim && world.cue.active) this.drawCue(g, world.cue, view.aim);
       if (view.hand) this.drawHand(g, view.hand, view.time || 0);
     }
@@ -225,6 +230,10 @@
       for (const mark of guide.marks) {
         g.strokeStyle = mark.color;
         g.lineWidth = this.px(1.6);
+        if (mark.type) {
+          this.drawMark(g, mark);
+          continue;
+        }
         g.beginPath();
         g.arc(mark.x, mark.y, R, 0, Math.PI * 2);
         g.stroke();
@@ -237,6 +246,46 @@
           g.lineTo(mark.x - k, mark.y + k);
           g.stroke();
         }
+      }
+    }
+
+    /* Visualizer marks: cushion contact, ball contact, target, resting spot. */
+    drawMark(g, mark) {
+      const R = this.table.R;
+      const { x, y } = mark;
+      g.fillStyle = mark.color;
+      g.beginPath();
+      if (mark.type === 'diamond') {
+        const k = this.px(5.5);
+        g.moveTo(x - k, y);
+        g.lineTo(x, y - k);
+        g.lineTo(x + k, y);
+        g.lineTo(x, y + k);
+        g.closePath();
+        g.fill();
+      } else if (mark.type === 'dot') {
+        g.arc(x, y, this.px(4), 0, Math.PI * 2);
+        g.fill();
+      } else if (mark.type === 'target') {
+        g.setLineDash([this.px(5), this.px(3)]);
+        g.lineWidth = this.px(2.5);
+        g.arc(x, y, mark.r + this.px(5), 0, Math.PI * 2);
+        g.stroke();
+        g.setLineDash([]);
+      } else {
+        // Where a ball comes to rest: a tinted ball with a cross hair.
+        g.arc(x, y, R, 0, Math.PI * 2);
+        g.globalAlpha = 0.35;
+        g.fill();
+        g.globalAlpha = 1;
+        g.stroke();
+        const k = R + this.px(5);
+        g.beginPath();
+        g.moveTo(x - k, y);
+        g.lineTo(x + k, y);
+        g.moveTo(x, y - k);
+        g.lineTo(x, y + k);
+        g.stroke();
       }
     }
 

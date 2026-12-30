@@ -17,6 +17,7 @@
 
     const cancel = () => {
       drag = null;
+      game.aimHeld = false;
       game.setPower(0);
     };
     const reach = () => renderer.px(18);
@@ -37,8 +38,10 @@
         game.startPlacing(true);
       } else if (game.phase === 'aim') {
         if (game.tryCallPocket(p.x, p.y)) return;
-        game.aimAt(p.x, p.y);
-        if (e.pointerType === 'mouse') drag = { start: p, angle: game.aimAngle };
+        // After applying a recommendation, dragging back keeps its line.
+        const held = game.aimHeld && e.pointerType === 'mouse';
+        if (!held) game.aimAt(p.x, p.y);
+        if (e.pointerType === 'mouse') drag = { start: p, angle: game.aimAngle, held };
         else touching = true;
       }
     });
@@ -52,7 +55,7 @@
         if (drag) {
           const back = -((p.x - drag.start.x) * Math.cos(drag.angle) + (p.y - drag.start.y) * Math.sin(drag.angle));
           game.setPower(back / (game.world.table.W * 0.23));
-        } else if (e.pointerType === 'mouse' || touching) {
+        } else if ((e.pointerType === 'mouse' && !game.aimHeld) || touching) {
           game.aimAt(p.x, p.y);
         }
       }
@@ -69,8 +72,16 @@
         if (h.dragging && Math.hypot(h.x - h.from.x, h.y - h.from.y) < 0.01) h.dragging = false;
         else game.dropHand();
       } else if (drag) {
+        const p = renderer.toWorld(e.clientX, e.clientY);
+        const click = Math.hypot(p.x - drag.start.x, p.y - drag.start.y) < renderer.px(6);
+        const { held } = drag;
         drag = null;
-        game.shoot();
+        if (held && click) {
+          // A plain click on the table goes back to free aiming; it never shoots.
+          game.setPower(0);
+          game.aimAt(p.x, p.y);
+          game.ui.refresh();
+        } else game.shoot();
       }
     });
 
@@ -146,6 +157,8 @@
       } else if (key >= '1' && key <= '6' && key.length === 1) game.callPocket(Number(key) - 1);
       else if (key === 'c') game.changePocket();
       else if (key === 'a') game.cycleAimAssist();
+      else if (key === 'v') game.cycleViewMode();
+      else if (key === 'b') elements.findBestShot();
       else if (key === 'h') elements.toggleHistory();
       else if (key === 'f') game.fast = true;
       else return;

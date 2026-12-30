@@ -45,6 +45,19 @@
         <div class="track"><div id="power-fill"></div></div>
         <span id="power-value">0%</span>
       </div>
+      <aside id="insight" aria-label="Shot analysis" hidden>
+        <div class="insight-head">
+          <h3 id="insight-title">AI analysis</h3>
+          <button id="insight-toggle" class="ghost" aria-expanded="true">Details</button>
+          <button id="insight-close" class="ghost" aria-label="Close recommendation">✕</button>
+        </div>
+        <div id="insight-body"></div>
+        <div class="insight-actions">
+          <button id="btn-confirm" class="primary" hidden>Confirm Shot</button>
+          <button id="btn-apply" class="primary" hidden>Apply<span class="wide"> Recommendation</span></button>
+          <button id="btn-shoot" hidden>Shoot</button>
+        </div>
+      </aside>
     </main>
 
     <div id="declare" hidden>
@@ -68,10 +81,14 @@
         </button>
         <span class="label">Spin</span>
       </div>
+      <button id="btn-view" class="ghost" title="Cycle viewing mode (V)"><span class="wide">View: </span><span class="narrow">◉ </span><span id="view-name">Normal</span></button>
       <button id="btn-history" class="ghost" aria-pressed="false" title="Match history (H)">History</button>
-      <button id="btn-fast" class="ghost off" aria-pressed="false" title="Speed up (hold F)">Fast ▶▶</button>
+      <div id="action-slot">
+        <button id="btn-advise" class="ghost" title="Search for the best shot (B)"><span class="wide">Find </span>Best Shot</button>
+        <button id="btn-fast" class="ghost off" aria-pressed="false" title="Speed up (hold F)">Fast ▶▶</button>
+      </div>
       <button id="btn-concede" class="ghost" hidden>Concede</button>
-      <button id="btn-sound" class="ghost" aria-pressed="true">Sound: on</button>
+      <button id="btn-sound" class="ghost" aria-pressed="true">Sound<span class="wide">: on</span></button>
     </footer>
   </div>
 
@@ -160,6 +177,14 @@
         </select>
       </label>
       <label class="check"><input type="checkbox" id="set-targets"> Ring the balls you may hit</label>
+      <label class="range">Viewing mode
+        <select id="set-view">
+          <option value="normal">Normal gameplay</option>
+          <option value="visual">AI visualization</option>
+          <option value="tutorial">Step-by-step tutorial</option>
+        </select>
+      </label>
+      <label class="check"><input type="checkbox" id="set-candidates"> Show other shots the AI considered</label>
       <button id="set-reset">Reset to defaults</button>
       <button id="settings-done" class="primary">Done</button>
     </div>
@@ -173,6 +198,12 @@
         <li><b>Fine aim:</b> mouse wheel or ← → (hold Shift for finer), or the ‹ › buttons.</li>
         <li><b>Keys:</b> ↑ ↓ power, Space shoot, A aim assist, H history, hold F to speed up, 1–6 call a pocket, C change it.</li>
         <li><b>Spin:</b> pick where the cue strikes. Top follows, bottom draws back, sides bend off cushions.</li>
+      </ul>
+      <h3>Shot visualizer</h3>
+      <ul>
+        <li><b>View</b> (V): Normal, AI Visualization, or Tutorial, where the computer waits for you to press Confirm Shot.</li>
+        <li><b>Find Best Shot</b> (B): searches as the World Champion AI does. Apply Recommendation sets it up; you still take the shot.</li>
+        <li>White: cue ball. Gold: object ball. Blue and orange: after a cushion. Diamonds: cushion contacts. Red dot: ball contact.</li>
       </ul>
       <h3>American 8-ball</h3>
       <ul>
@@ -229,6 +260,7 @@
   <script src="js/ai/search.js"></script>
   <script src="js/ai/pool.js"></script>
   <script src="js/ai/snooker.js"></script>
+  <script src="js/analysis.js"></script>
   <script src="js/storage.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/render/skins.js"></script>
@@ -237,9 +269,11 @@
   <script src="js/render/renderer.js"></script>
   <script src="js/assist.js"></script>
   <script src="js/game.js"></script>
+  <script src="js/insight.js"></script>
   <script src="js/input.js"></script>
   <script src="js/ui/hud.js"></script>
   <script src="js/ui/customize.js"></script>
+  <script src="js/ui/insight-panel.js"></script>
   <script src="js/ui/menus.js"></script>
   <script src="js/main.js"></script>
 </body>

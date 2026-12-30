@@ -213,7 +213,33 @@
     return best;
   }
 
-  function* potSearch(world, state, game, level, clock) {
+  /* When a caller asks for it (options.record), every shot the rules judge is
+   * noted here. It only observes: nothing in the search reads it back. */
+  function candidate(entry, cuePos) {
+    const { shot, idea, out } = entry;
+    const outcome = out ? out.outcome : null;
+    return {
+      kind: idea ? idea.kind : 'safety',
+      target: idea ? idea.target : shot.first,
+      first: idea ? idea.first : shot.first,
+      pocket: idea ? idea.pocket : undefined,
+      cushions: idea ? idea.cushions : undefined,
+      ease: idea ? idea.p : undefined,
+      angle: shot.angle, speed: shot.speed, side: shot.side || 0, vert: shot.vert || 0,
+      declaration: { ...shot.declaration },
+      cuePos: cuePos || null,
+      keeps: outcome ? !!(outcome.continued || outcome.winner !== null) && !outcome.foul : false,
+      foul: outcome ? outcome.foul || null : entry.foul || null,
+      value: entry.value,
+      score: entry.score,
+      expected: entry.expected,
+      reliability: entry.reliability,
+      lookAhead: entry.lookAhead,
+      samples: entry.samples
+    };
+  }
+
+  function* potSearch(world, state, game, level, clock, log) {
     const table = world.table;
     const me = state.turn;
     const sigma = Math.max(level.aim, 0.1) * DEG;
@@ -240,7 +266,11 @@
           if (out.outcome.winner === me || out.outcome.continued) {
             works++;
             const value = game.value(out, me, sigma);
-            found.push({ shot, idea, value, score: value * (0.25 + 0.75 * idea.p), out });
+            const entry = { shot, idea, value, score: value * (0.25 + 0.75 * idea.p), out };
+            found.push(entry);
+            if (log) log.push(entry);
+          } else if (log) {
+            log.push({ shot, idea, foul: out.outcome.foul, rejected: true });
           }
         }
         if (!level.refine && works) break;
@@ -278,6 +308,7 @@
       }
       entry.expected = total / (samples + 1);
       entry.reliability = successes / (samples + 1);
+      entry.samples = samples + 1;
       judged.push(entry);
     }
     judged.sort((a, b) => b.expected - a.expected);
@@ -285,7 +316,7 @@
   }
 
   /* Legal shots that leave the opponent as little as possible. */
-  function* safetySearch(world, state, game, level, clock) {
+  function* safetySearch(world, state, game, level, clock, log) {
     const table = world.table;
     const rules = CS.rules[state.game];
     const me = state.turn;
@@ -337,7 +368,9 @@
       }
       const out = simulate(world, state, shot);
       const value = game.value(out, me, sigma);
-      best.push({ shot, value, out, legal: !out.outcome.foul });
+      const entry = { shot, value, out, legal: !out.outcome.foul };
+      best.push(entry);
+      if (log) log.push(entry);
     };
     for (let i = 0; i < Math.min(shots.length, level.safety); i++) {
       if (i > 20 && clock() > level.maxMs * 0.9 && best.some((e) => e.legal)) break;
@@ -375,6 +408,7 @@
           yield;
         }
         entry.value = total / 4;
+        entry.samples = 4;
       }
       best = top.sort((a, b) => b.value - a.value);
     }
@@ -404,20 +438,43 @@
     const copy = world.clone();
     let cuePos = null;
 
-    const finishShot = (shot, info) => ({
-      angle: shot.angle + gaussian(random) * level.aim * DEG,
-      speed: clampSpeed(table, shot.speed * (1 + gaussian(random) * level.power)),
-      side: shot.side || 0,
-      vert: shot.vert || 0,
-      declaration: shot.declaration || {},
-      cuePos,
-      ...info
-    });
+    const log = options.record ? [] : null;
+    /* `entry` is the judged shot being played and `why` the branch that chose it. */
+    const analyse = (shot, entry, why) => {
+      const candidates = log.map((e) => candidate(e, cuePos));
+      const at = log.indexOf(entry);
+      const selected = at >= 0 ? candidates[at] : candidate({ shot }, cuePos);
+      if (at < 0) Object.assign(selected, { keeps: undefined, first: shot.first, target: shot.first });
+      return { level: levelName, why, threshold: game.safetyThreshold * (level.caution ?? 1),
+        depth: level.depth, candidates, selected };
+    };
+    const finishShot = (shot, info, entry, why) => {
+      const move = {
+        angle: shot.angle + gaussian(random) * level.aim * DEG,
+        speed: clampSpeed(table, shot.speed * (1 + gaussian(random) * level.power)),
+        side: shot.side || 0,
+        vert: shot.vert || 0,
+        declaration: shot.declaration || {},
+        cuePos,
+        ...info
+      };
+      if (log) move.analysis = analyse(shot, entry, why);
+      return move;
+    };
 
-    const opening = yield* timed(game.opening(copy, state, level, clock));
+    const trials = log ? [] : null;
+    const opening = yield* timed(game.opening(copy, state, level, clock, trials));
     if (opening) {
       cuePos = opening.cuePos;
-      return finishShot(opening, { kind: 'break' });
+      let chosen = null;
+      if (trials) {
+        for (const t of trials) {
+          const entry = { ...t, idea: { kind: 'break', cushions: undefined }, shot: t.shot };
+          log.push(entry);
+          if (t.shot === opening) chosen = entry;
+        }
+      }
+      return finishShot(opening, { kind: 'break' }, chosen, 'break');
     }
 
     if (state.ballInHand) {
@@ -426,7 +483,7 @@
       yield;
     }
 
-    let found = yield* timed(potSearch(copy, state, game, level, clock));
+    let found = yield* timed(potSearch(copy, state, game, level, clock, log));
     let choice = found[0] || null;
 
     if (level.robust && found.length) {
@@ -438,19 +495,23 @@
           if (entry.out.outcome.winner !== null || clock() > level.maxMs * 0.95) continue;
           const next = yield* timed(lookAhead(entry.out.world, entry.out.state, game, level, level.depth));
           entry.expected += 60 * entry.reliability * next - 0.01 * sigma;
+          entry.lookAhead = next;
         }
         judged.sort((a, b) => b.expected - a.expected);
       }
       choice = judged[0];
     }
 
+    let safetyChecked = false;
     // A pot is worth it only if the expected result beats playing safe.
     const worth = choice ? (choice.expected !== undefined ? choice.expected : choice.score) : -Infinity;
     if (!choice || worth < game.safetyThreshold * (level.caution ?? 1)) {
-      const safe = yield* timed(safetySearch(copy, state, game, level, clock));
+      const safe = yield* timed(safetySearch(copy, state, game, level, clock, log));
       if (safe && (!choice || safe.value > worth || (choice.reliability !== undefined && choice.reliability < 0.3 && safe.value > -60))) {
-        return finishShot(safe.shot, { kind: 'safety', target: safe.shot.first });
+        const why = !choice ? 'no-pot' : safe.value > worth ? 'safety-better' : 'pot-unreliable';
+        return finishShot(safe.shot, { kind: 'safety', target: safe.shot.first }, safe, why);
       }
+      safetyChecked = true;
     }
     if (!choice) {
       // Truly stuck: play towards a legal ball.
@@ -458,11 +519,12 @@
       const b = copy.ball(first);
       return finishShot({
         angle: Math.atan2(b.y - copy.cue.y, b.x - copy.cue.x), speed: 2,
-        declaration: game.declare(state, copy, { first, target: first })
-      }, { kind: 'safety', target: first });
+        declaration: game.declare(state, copy, { first, target: first }), first
+      }, { kind: 'safety', target: first }, null, 'stuck');
     }
     const { idea } = choice;
-    return finishShot(choice.shot, { kind: idea.kind, target: idea.target, pocket: idea.pocket, cushions: idea.cushions });
+    const why = safetyChecked ? 'pot-over-safety' : choice.expected !== undefined ? 'expected' : 'score';
+    return finishShot(choice.shot, { kind: idea.kind, target: idea.target, pocket: idea.pocket, cushions: idea.cushions }, choice, why);
   }
 
   /* Decision offered to the incoming player after a foul or illegal break. */

@@ -615,6 +615,227 @@ async function step(name, fn) {
     }
   });
 
+  /* ---------- Shot visualizer ---------- */
+
+  const spread = { 0: [0.7, 0.8], 3: [1.6, 0.5], 6: [0.5, 0.3], 11: [1.9, 0.9], 8: [1.2, 0.2] };
+  const open8 = { groups: [null, null], ballInHand: false };
+  const balls = (p) => game(p, (g) => JSON.stringify(g.world.balls.map((b) => [b.n, b.active, b.x, b.y])));
+  const computerTurn = async (p, level = 'advanced') => {
+    await start(p, { opponent: 'ai', level });
+    await layout(p, spread, { ...open8, turn: 1 });
+  };
+  const view = async (p, mode) => {
+    await game(p, (g, mode) => g.setViewMode(mode), mode);
+  };
+
+  await step('normal mode hides the visualizer and records nothing', async () => {
+    assert.equal(await page.evaluate(() => CueSports.app.game.viewMode), 'normal');
+    await computerTurn(page);
+    assert.equal(await game(page, (g) => g.ai.record), false);
+    await page.waitForFunction(() => CueSports.app.game.ai && CueSports.app.game.ai.move);
+    assert.equal(await game(page, (g) => [g.ai.move.analysis, g.aiPlan, g.insightLayer()].filter(Boolean).length), 0);
+    assert.ok(await page.locator('#insight').isHidden());
+    await page.waitForFunction(() => CueSports.app.game.phase === 'roll', null, { timeout: 20000 });
+    await settle(page);
+  });
+
+  await step('visualization mode shows the plan, then plays it by itself', async () => {
+    await computerTurn(page);
+    await view(page, 'visual'); // switched on while it is still thinking
+    await page.waitForFunction(() => CueSports.app.game.aiPlan, null, { timeout: 30000 });
+    assert.ok(await page.locator('#insight').isVisible());
+    assert.ok(await page.locator('#btn-confirm').isHidden());
+    const layer = await game(page, (g) => g.insightLayer());
+    assert.ok(layer.lines.length >= 2 && layer.marks.some((m) => m.type === 'rest'));
+    const panel = await text(page, '#insight');
+    for (const label of ['Aim angle', 'Power', 'Spin', 'Predicted cue ball', 'Cushion contacts', 'Category', 'Why this shot']) {
+      assert.ok(panel.includes(label), label);
+    }
+    await snap(page, 'ai-visual');
+    await page.waitForFunction(() => CueSports.app.game.phase === 'roll', null, { timeout: 20000 });
+    await settle(page);
+  });
+
+  await step('tutorial mode waits for Confirm Shot, then plays exactly the drawn shot', async () => {
+    await view(page, 'tutorial');
+    await computerTurn(page);
+    await page.waitForFunction(() => CueSports.app.game.ai && CueSports.app.game.ai.stage === 'confirm', null, { timeout: 30000 });
+    const before = await balls(page);
+    const shots_ = await game(page, (g) => g.shots);
+    await page.waitForTimeout(3500);
+    assert.equal(await game(page, (g) => g.ai.stage), 'confirm');
+    assert.equal(await balls(page), before, 'nothing moves while waiting');
+    assert.equal(await game(page, (g) => g.shots), shots_);
+    assert.ok(await page.locator('#btn-confirm').isVisible());
+
+    await page.check('#show-candidates');
+    const listed = await page.locator('.candidates li').count();
+    const real = await game(page, (g) => ({
+      alternatives: g.aiPlan.alternatives.length,
+      genuine: g.aiPlan.alternatives.every((c) => g.aiPlan.analysis.candidates.includes(c))
+    }));
+    assert.equal(listed, real.alternatives + 1);
+    assert.ok(real.genuine && real.alternatives > 0);
+    assert.equal(await page.locator('.candidates li.chosen').count(), 1);
+    const faded = await page.locator('.candidates li:not(.chosen)').first().evaluate((n) => Number(getComputedStyle(n).opacity));
+    assert.ok(faded < 1);
+    const panel = await text(page, '#insight');
+    assert.doesNotMatch(panel, /probab|chance|likel/i);
+    const score = await game(page, (g) => String(Math.round(CueSports.analysis.scoreOf(g.aiPlan.analysis.selected).value)));
+    assert.equal(await page.locator('.candidates li.chosen b').textContent(), score);
+    await snap(page, 'ai-tutorial');
+
+    const predicted = await game(page, (g) => g.aiPlan.predicted.rest);
+    await page.click('#btn-confirm');
+    await page.waitForFunction(() => CueSports.app.game.phase === 'roll', null, { timeout: 10000 });
+    // Note where the balls stop, before the rules respot anything.
+    await game(page, (g) => {
+      const resolve = g.resolve;
+      g.resolve = function () {
+        this.stopped = Object.fromEntries(this.world.balls.map((b) => [b.n, [b.x, b.y]]));
+        this.resolve = resolve;
+        return resolve.call(this);
+      };
+    });
+    await page.waitForFunction(() => CueSports.app.game.stopped, null, { timeout: 60000 });
+    const stopped = await game(page, (g) => { const s = g.stopped; delete g.stopped; return s; });
+    for (const [n, at] of Object.entries(predicted)) {
+      assert.ok(Math.hypot(stopped[n][0] - at[0], stopped[n][1] - at[1]) < 1e-6, `ball ${n} ended where predicted`);
+    }
+    // Next it is either the player's turn, or the computer is paused again.
+    await page.waitForFunction(() => {
+      const g = CueSports.app.game;
+      return ['aim', 'place', 'decision', 'over'].includes(g.phase) || (g.ai && g.ai.stage === 'confirm');
+    }, null, { timeout: 90000 });
+  });
+
+  await step('Find Best Shot runs the AI search; Apply sets it up without shooting', async () => {
+    await view(page, 'normal');
+    await start(page, { opponent: 'local' });
+    await layout(page, spread, { ...open8, turn: 0 });
+    await game(page, () => {
+      const plan = CueSports.ai.plan;
+      window.searches = [];
+      CueSports.ai.plan = (world, state, level, options) => {
+        searches.push([level, !!(options && options.record)]);
+        return plan(world, state, level, options);
+      };
+      window.restorePlan = () => { CueSports.ai.plan = plan; };
+    });
+    const before = await balls(page);
+    await page.click('#btn-advise');
+    await page.waitForFunction(() => { const a = CueSports.app.game.advice; return a && a.status === 'ready'; }, null, { timeout: 60000 });
+    assert.deepEqual(await page.evaluate(() => searches), [['champion', true]]);
+    await page.evaluate(() => restorePlan());
+    assert.ok(await page.locator('#btn-apply').isVisible());
+    assert.ok(await page.locator('#btn-shoot').isHidden());
+    assert.equal(await balls(page), before, 'searching moves nothing');
+
+    await page.click('#btn-apply');
+    const applied = await game(page, (g) => {
+      const s = g.advice.plan.shot;
+      return {
+        angle: [g.aimAngle, s.angle], spin: [g.spin.side, s.side, g.spin.vert, s.vert],
+        speed: [CueSports.powerToSpeed(g.world.table, g.power), s.speed],
+        meter: document.getElementById('power-value').textContent,
+        expected: `${Math.round(g.power * 100)}%`
+      };
+    });
+    assert.equal(applied.angle[0], applied.angle[1]);
+    assert.equal(applied.spin[0], applied.spin[1]);
+    assert.equal(applied.spin[2], applied.spin[3]);
+    assert.ok(Math.abs(applied.speed[0] - applied.speed[1]) < 1e-9);
+    assert.equal(applied.meter, applied.expected);
+    // Moving the mouse over the table does not disturb it, and nothing fires.
+    const away = await at(page, 0.3, 1.0);
+    await page.mouse.move(away.x, away.y);
+    await page.waitForTimeout(2000);
+    assert.equal(await game(page, (g) => g.aimAngle), applied.angle[1]);
+    assert.equal(await phase(page), 'aim');
+    assert.equal(await balls(page), before);
+    await snap(page, 'advice-applied');
+    // Asking again about the same table reuses the answer instead of searching.
+    const cached = await game(page, (g) => { const a = g.advice; g.findBestShot(); return g.advice === a && a.status; });
+    assert.equal(cached, 'ready');
+
+    // A click goes back to free aiming and still does not shoot.
+    await page.mouse.click(away.x, away.y);
+    assert.equal(await phase(page), 'aim');
+    assert.equal(await game(page, (g) => g.aimHeld || g.power), false || 0);
+  });
+
+  await step('the player takes the recommended shot; a changed table discards old advice', async () => {
+    await page.click('#btn-apply');
+    const predicted = await game(page, (g) => g.advice.plan.predicted.pocketed.map((d) => d.n));
+    await page.click('#btn-shoot');
+    assert.match(await phase(page), /stroke|roll/);
+    await settle(page);
+    assert.equal(await game(page, (g) => g.advice), null);
+    const gone = await game(page, (g, ns) => ns.every((n) => n === 0 || !g.world.ball(n).active), predicted);
+    assert.ok(gone, 'the predicted balls were potted');
+
+    await layout(page, spread, { ...open8, turn: 0 });
+    await page.click('#btn-advise');
+    await page.waitForFunction(() => CueSports.app.game.advice.status === 'ready', null, { timeout: 60000 });
+    await game(page, (g) => { g.world.ball(3).x -= 0.1; });
+    await page.waitForFunction(() => CueSports.app.game.advice.status === 'stale');
+    assert.ok(await page.locator('#btn-apply').isHidden());
+    assert.match(await text(page, '#insight'), /discarded/);
+    assert.equal(await game(page, (g) => g.applyAdvice()), false);
+    await page.click('#insight-close');
+    assert.ok(await page.locator('#insight').isHidden());
+  });
+
+  await step('advice works for snooker and on a phone, without the table flipping', async () => {
+    const phone = await open(browser, { ...devices['iPhone 13'] });
+    await phone.tap('#menu-snooker');
+    await phone.tap('[data-opponent="local"]');
+    await phone.tap('#setup-start');
+    await phone.waitForTimeout(900);
+    await phone.tap('#btn-advise');
+    await phone.waitForFunction(() => CueSports.app.game.advice && CueSports.app.game.advice.status === 'ready', null, { timeout: 90000 });
+    await phone.tap('#btn-apply');
+    await snap(phone, 'phone-advice');
+    await phone.tap('#insight-toggle');
+    await snap(phone, 'phone-advice-open');
+    const views = await phone.evaluate(async () => {
+      const seen = new Set();
+      for (let i = 0; i < 30; i++) {
+        const r = CueSports.app.renderer;
+        seen.add(`${r.portrait} ${r.canvas.width}x${r.canvas.height}`);
+        await new Promise((done) => requestAnimationFrame(done));
+      }
+      return [...seen];
+    });
+    assert.equal(views.length, 1, `layout keeps changing: ${views}`);
+    assert.equal(await phone.evaluate(() => CueSports.app.game.shots), 0);
+    assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
+    await phone.tap('#insight-toggle');
+    await phone.tap('#btn-shoot');
+    assert.match(await phase(phone), /stroke|roll/);
+    await phone.context().close();
+
+    for (const [name, width, height] of [['small', 360, 640], ['sideways', 844, 390], ['desktop', 1280, 760]]) {
+      const p = await open(browser, { viewport: { width, height } });
+      await view(p, 'tutorial');
+      await start(p, { opponent: 'ai', level: 'beginner' });
+      await layout(p, spread, { ...open8, turn: 1 });
+      await p.waitForFunction(() => CueSports.app.game.ai && CueSports.app.game.ai.stage === 'confirm', null, { timeout: 30000 });
+      await p.waitForTimeout(400);
+      const fit = await p.evaluate(() => ({
+        out: ['insight', 'btn-confirm', 'bar', 'table'].filter((id) => {
+          const r = document.getElementById(id).getBoundingClientRect();
+          return !r.width || r.left < -1 || r.top < -1 || r.right > innerWidth + 1 || r.bottom > innerHeight + 1;
+        }),
+        height: document.getElementById('table').getBoundingClientRect().height
+      }));
+      await snap(p, `insight-${name}`);
+      assert.deepEqual(fit.out, [], `${name} overflows`);
+      assert.ok(fit.height > 140, `${name}: table only ${fit.height}px high`);
+      await p.context().close();
+    }
+  });
+
   await browser.close();
   assert.deepEqual(errors, [], 'no errors in the console');
   console.log(`\n${passed} browser checks passed, no console errors`);

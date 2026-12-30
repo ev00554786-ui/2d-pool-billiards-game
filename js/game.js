@@ -77,6 +77,9 @@
       this.hand = null;
       this.decision = null;
       this.checkpoint = null;
+      this.aiPlan = null;       // the computer's decision, for the visualizer
+      this.advice = null;       // a recommendation for the human player
+      this.aimHeld = false;     // an applied recommendation ignores mouse hover
     }
 
     startMatch(config = this.configFrom(this.settings)) {
@@ -175,14 +178,17 @@
       this.spin = { side: 0, vert: 0 };
       this.power = 0;
       this.hand = null;
+      this.aiPlan = null;
+      this.aimHeld = false;
       this.saveCheckpoint();
       this.aimAtBestGuess();
 
       if (this.isAI(this.state.turn)) {
         this.phase = 'ai';
+        const record = this.settings.aiView !== 'normal';
         this.ai = {
-          stage: 'think', clock: 0, move: null,
-          gen: CS.ai.plan(this.world, this.state, this.config.level)
+          stage: 'think', clock: 0, move: null, record,
+          gen: CS.ai.plan(this.world, this.state, this.config.level, { record })
         };
       } else if (this.state.ballInHand && !this.opening) {
         this.startPlacing(false);
@@ -221,12 +227,14 @@
       const cue = this.world.cue;
       if (this.phase !== 'aim' || Math.hypot(x - cue.x, y - cue.y) < 0.004) return;
       this.aimAngle = Math.atan2(y - cue.y, x - cue.x);
+      this.aimHeld = false;
       this.suggestNomination();
     }
 
     nudgeAim(radians) {
       if (this.phase !== 'aim') return;
       this.aimAngle += radians;
+      this.aimHeld = false;
       this.suggestNomination();
     }
 
@@ -400,6 +408,7 @@
       this.time += dt;
       if (this.intro < 1) this.intro = Math.min(1, this.intro + dt / 0.8);
       if (this.paused) return;
+      this.updateAdvice();
 
       for (const d of this.drops) d.t += dt;
       this.drops = this.drops.filter((d) => d.t < d.duration);
@@ -437,12 +446,22 @@
         ai.power = CS.speedToPower(this.world.table, move.speed);
         ai.stage = 'aim';
         ai.clock = 0;
+        this.showPlan(move);
+        // Tutorial mode: line up, then wait for the player to confirm.
+        if (this.viewMode === 'tutorial') {
+          ai.stage = 'confirm';
+          this.aimAngle = move.angle;
+        }
         if (move.kind === 'safety') this.ui.toast(`${this.name(this.state.turn)} is playing safe`);
         this.ui.refresh();
+      } else if (ai.stage === 'confirm') {
+        // Nothing moves until confirmShot().
       } else if (ai.stage === 'aim') {
         const t = Math.min(1, ai.clock / 0.75);
         this.aimAngle = ai.from + ai.turn * ease(t);
-        if (ai.clock > 0.95) { ai.stage = 'pull'; ai.clock = 0; }
+        // With the visualizer on, leave a moment to read the plan.
+        const hold = this.viewMode === 'visual' && this.aiPlan ? 2.6 : 0.95;
+        if (ai.clock > hold) { ai.stage = 'pull'; ai.clock = 0; }
       } else {
         const t = Math.min(1, ai.clock / 0.55);
         this.power = ai.power * ease(t);
@@ -511,6 +530,7 @@
       const { state, world, shot } = this;
       this.shot = null;
       const res = this.rules.evaluate(state, world, shot);
+      this.aiPlan = null;
       this.drops = this.drops.filter((d) => !world.ball(d.ball.n).active);
       if (!world.cue.active) {
         const t = world.table;
@@ -622,6 +642,8 @@
       this.score[winner]++;
       this.started = false;
       this.ai = null;
+      this.aiPlan = null;
+      this.advice = null;
       audio.win();
       this.log(`${capital(this.name(winner))} ${this.verb(winner, 'win', 'wins')} the frame. ${reason}`, 'head');
       this.ui.refresh();
@@ -639,7 +661,9 @@
         let pull = this.power * CUE_PULL;
         if (this.stroke) pull *= 1 - Math.pow(this.stroke.t / STROKE_TIME, 2);
         aim = { angle: this.aimAngle, pull, side: this.spin.side };
-        if (this.phase !== 'stroke') {
+        // The visualizer draws its own lines in place of the aiming guide.
+        const covered = (this.phase === 'ai' && this.aiPlan && this.viewMode !== 'normal') || this.aimHeld;
+        if (this.phase !== 'stroke' && !covered) {
           // The long previews are a player's aid; the computer shows a plain line.
           let mode = this.settings.aimAssist;
           if (this.phase === 'ai' && mode !== 'off') mode = 'standard';
@@ -660,6 +684,7 @@
         drops: this.drops,
         aim,
         guide,
+        overlay: this.insightLayer(),
         hand: this.phase === 'place' ? this.hand : null,
         zone: inHand && this.zone !== 'any' ? this.zone : null,
         pocketCall: calling || (playing && this.calledPocket !== null)

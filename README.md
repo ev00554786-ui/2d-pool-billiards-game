@@ -30,6 +30,8 @@ AI level, race length, player names and (8-ball) whether the 8 must be called.
 | Aim assistance | Aim button | tap | A |
 | Match history | History button | tap | H |
 | Speed up balls and AI | Fast button | tap | hold F |
+| Viewing mode | View button | tap | V |
+| Find Best Shot | button | tap | B |
 | Pause | ☰ Pause | tap | Esc |
 
 **Aim assistance** has four settings: *Off*; *Standard* (aim line, ghost ball,
@@ -40,6 +42,39 @@ balls will go, spin and cushions included.
 **Customization** offers 7 table skins, 5 ball sets (the custom set has its own
 numerals, number circle and colours) and 4 cues, with a live preview. Choices
 are saved in the browser. Skins change appearance only.
+
+## Shot visualizer
+
+**View** picks one of three modes (also in Settings; the choice is saved):
+
+- **Normal:** the game as usual, with nothing about the computer's decision shown.
+- **AI visualization:** before each computer shot, its predicted cue and object
+  ball paths, cushion and ball contacts, target pocket and resting positions,
+  with an analysis panel: category, score, angle, power, spin and the reason it
+  was chosen. It pauses briefly, then shoots as usual.
+- **Step-by-step tutorial:** the same, but the computer waits until you press
+  **Confirm Shot**.
+
+*Show other shots considered* adds, faintly, the best try of other ideas the
+search really evaluated, coloured by type (green direct, purple bank, blue kick,
+orange combination, pink cannon or kiss, grey safety).
+
+**Find Best Shot** runs the same search for you, at World Champion strength.
+**Apply Recommendation** sets the aim, power, spin, call or nomination (and the
+cue ball position when you have ball in hand) but never shoots. Then press
+Shoot or Space, or drag back and release to use your own power; a click on the
+table returns to free aiming. A recommendation is discarded when the table
+changes.
+
+Line key: white is the cue ball, gold the object ball, blue and orange the same
+balls after a cushion, diamonds are cushion contacts and the red dot is the first
+ball contact.
+
+The numbers are the search's own. Scores rank shots at one position and are not
+percentages; the search computes no success probability that is shown. A
+computer stroke includes its level's execution error: solid lines show the
+stroke as it will run, and a dotted line shows the intended object ball path when
+that differs visibly.
 
 ## Tables and physics
 
@@ -90,7 +125,7 @@ rules and physics, with an execution error that shrinks as the level rises.
 ## Tests
 
 ```bash
-node --test tests/*.test.js     # geometry, pockets, physics, rules (Node 18+)
+node --test tests/*.test.js     # geometry, physics, rules, visualizer (Node 18+)
 node tests/e2e.js [shots-dir]   # the real UI in Chromium (needs Playwright)
 node tests/selfplay.js snooker 4 champion professional   # computer matches
 ```
@@ -104,6 +139,10 @@ node tests/selfplay.js snooker 4 champion professional   # computer matches
 - Snooker pocket shapes approximate the governing body's templates, and the WPA
   figures come from secondary sources quoting the specification.
 - Two players share one screen; there is no online play.
+- The visualizer shows the computer's shots, not its choice after a foul
+  (play, play again, re-rack).
+- Find Best Shot can take around ten seconds, and its search is time-limited, so
+  a slower device examines fewer shots.
 - Tested in Chromium only, including phone emulation.
 
 ## Layout of the code
@@ -112,6 +151,7 @@ node tests/selfplay.js snooker 4 champion professional   # computer matches
 js/core/     table geometry, physics
 js/rules/    8-ball and snooker rules
 js/ai/       shot geometry, search, per-game strategy
+js/analysis.js, js/insight.js   shot visualizer: predictions, modes, advice
 js/render/   skins, ball sprites, table and frame drawing
 js/ui/       in-game HUD, menus, customization
 js/          game flow, input, aim assistance, audio, settings

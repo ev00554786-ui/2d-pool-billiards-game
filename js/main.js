@@ -5,6 +5,7 @@
 
   const canvas = document.getElementById('table');
   const wrap = document.getElementById('table-wrap');
+  const panel = document.getElementById('insight');
 
   const settings = CS.storage.load();
   const game = new CS.Game(settings);
@@ -28,6 +29,7 @@
     meter: document.getElementById('power'),
     spin: document.getElementById('spin'),
     togglePause: () => menus.toggle(),
+    findBestShot: () => game.findBestShot(),
     toggleHistory: () => hud.toggleHistory()
   });
 
@@ -36,7 +38,13 @@
     renderer.draw(game.view());
   };
   const resize = () => {
-    renderer.resize(wrap.clientWidth, wrap.clientHeight);
+    let roomW = wrap.clientWidth, roomH = wrap.clientHeight;
+    if (!panel.hidden) {
+      const below = panel.offsetTop >= wrap.offsetTop + wrap.offsetHeight - 2;
+      if (below) roomH += panel.offsetHeight;
+      else roomW += panel.offsetWidth;
+    }
+    renderer.resize(wrap.clientWidth, wrap.clientHeight, roomW, roomH);
     wrap.classList.toggle('portrait', renderer.portrait);
     const turned = game.upright !== renderer.portrait;
     game.upright = renderer.portrait;

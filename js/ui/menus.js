@@ -76,6 +76,8 @@
       $('set-volume').addEventListener('input', (e) => { s.volume = e.target.value / 100; this.saveSettings(); CS.audio.tick(); });
       $('set-aim').addEventListener('change', (e) => { s.aimAssist = e.target.value; this.saveSettings(); });
       $('set-targets').addEventListener('change', (e) => { s.showTargets = e.target.checked; this.saveSettings(); });
+      $('set-view').addEventListener('change', (e) => this.game.setViewMode(e.target.value));
+      $('set-candidates').addEventListener('change', (e) => this.game.setShowCandidates(e.target.checked));
       on('set-reset', () => {
         const fresh = CS.storage.clean(null);
         Object.assign(s, fresh);
@@ -178,6 +180,8 @@
       $('set-volume').value = Math.round(s.volume * 100);
       $('set-aim').value = s.aimAssist;
       $('set-targets').checked = s.showTargets;
+      $('set-view').value = s.aiView;
+      $('set-candidates').checked = s.showCandidates;
     }
   }
 

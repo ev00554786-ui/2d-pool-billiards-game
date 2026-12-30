@@ -13,6 +13,8 @@
     callPocket: true,
     aimAssist: 'standard',
     showTargets: true,
+    aiView: 'normal',
+    showCandidates: false,
     sound: true,
     volume: 0.8,
     skins: { table: 'classic', ball: 'classic', cue: 'wood' },
@@ -35,6 +37,8 @@
       callPocket: d.callPocket !== false,
       aimAssist: oneOf(d.aimAssist, ['off', 'standard', 'extended', 'trajectory'], DEFAULTS.aimAssist),
       showTargets: d.showTargets !== false,
+      aiView: oneOf(d.aiView, ['normal', 'visual', 'tutorial'], DEFAULTS.aiView),
+      showCandidates: d.showCandidates === true,
       sound: d.sound !== false,
       volume: typeof d.volume === 'number' ? Math.max(0, Math.min(1, d.volume)) : DEFAULTS.volume,
       skins: {

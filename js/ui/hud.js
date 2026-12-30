@@ -26,6 +26,7 @@
       this.toastTimer = 0;
       this.keys = {};
       this.historyOpen = false;
+      this.panel = new CS.InsightPanel(game);
       this.bind();
     }
 
@@ -56,7 +57,7 @@
       const s = this.game.settings;
       CS.audio.muted = !s.sound;
       CS.audio.volume = s.volume;
-      $('btn-sound').textContent = s.sound ? 'Sound: on' : 'Sound: off';
+      $('btn-sound').querySelector('.wide').textContent = s.sound ? ': on' : ': off';
       $('btn-sound').setAttribute('aria-pressed', String(s.sound));
     }
 
@@ -137,13 +138,16 @@
       $('nudge').classList.toggle('disabled', !aiming);
       $('btn-aim').textContent = `Aim: ${AIM_LABELS[g.settings.aimAssist]}`;
       // Optional controls keep their space, so the table never changes size mid-game.
-      $('btn-fast').classList.toggle('off', !(live && (g.phase === 'roll' || g.phase === 'ai' || g.fast)));
+      const fastShown = live && (g.phase === 'roll' || g.phase === 'ai' || g.fast);
+      $('btn-fast').classList.toggle('off', !fastShown);
+      $('btn-advise').classList.toggle('yield', fastShown); // they share a slot on small screens
       $('btn-fast').setAttribute('aria-pressed', String(g.fast));
       $('btn-concede').hidden = !g.snooker;
       $('btn-concede').classList.toggle('off', !g.humanTurn);
       $('btn-restart').disabled = !live;
 
       this.declarations(skinKey);
+      this.panel.render();
       this.setSpin(g.spin);
       this.setPower(g.power);
     }
@@ -217,12 +221,16 @@
 
       if (g.phase === 'roll' || g.phase === 'stroke') return [who, 'Balls in motion…'];
       if (g.phase === 'decision') return [who, 'Choose how to continue'];
-      if (g.phase === 'ai') return [who, g.ai.stage === 'think' ? 'Thinking…' : 'Lining up…'];
+      if (g.phase === 'ai') {
+        return [who, g.ai.stage === 'think' ? 'Thinking…'
+          : g.ai.stage === 'confirm' ? 'Paused: review the plan, then press Confirm Shot' : 'Lining up…'];
+      }
       if (g.phase === 'place') {
         const area = g.zone === 'd' ? ' in the D' : g.zone === 'kitchen' ? ' behind the line' : '';
         return [who, `Ball in hand: ${touch ? 'drag' : 'click'} to place the cue ball${area}`];
       }
-      const shoot = touch ? 'Drag to aim, pull the power bar to shoot' : 'Aim, then drag back and release';
+      const shoot = g.aimHeld ? 'Recommendation set up: press Shoot or Space, or click the table to aim freely'
+        : touch ? 'Drag to aim, pull the power bar to shoot' : 'Aim, then drag back and release';
       const move = s.ballInHand ? '. Drag the cue ball to move it' : '';
       if (s.breakShot) return [`${who} · Break`, `${shoot}${move}`];
       if (g.needsCall()) {

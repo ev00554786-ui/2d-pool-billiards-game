@@ -56,7 +56,7 @@
     },
 
     /* A hard break, tried a few ways and the best of them chosen. */
-    *opening(world, state, level, clock) {
+    *opening(world, state, level, clock, trials) {
       if (!state.breakShot) return null;
       const table = world.table;
       const apex = world.balls.filter((b) => b.n !== 0).reduce((a, b) => (b.x < a.x ? b : a));
@@ -77,6 +77,7 @@
         const out = CS.ai.simulate(copy, state, shot);
         const value = (out.outcome.foul ? -100 : 0) + (out.outcome.illegalBreak ? -50 : 0) +
           (out.outcome.continued ? 100 : 0) - Math.abs(out.world.cue.x - table.W / 2) * 10;
+        if (trials) trials.push({ shot, value, out });
         if (!best || value > best.value) best = { shot, value };
         yield;
         if (i > 8 && clock() > level.maxMs * 0.6) break;

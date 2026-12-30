@@ -411,7 +411,8 @@ button.card { display: flex; flex-direction: column; align-items: center; gap: 5
   #declare .label { display: none; }
   #declare { gap: 6px; }
   #bar { gap: 4px; padding: 2px 4px 6px; }
-  button.ghost { padding: 5px 8px; font-size: 0.76rem; }
+  button.ghost { padding: 5px 6px; font-size: 0.74rem; }
+  #nudge button { padding: 5px 9px; }
   .segmented.five { grid-template-columns: repeat(3, 1fr); }
   .panel { padding: 18px 14px 14px; }
   #skin-list { grid-template-columns: repeat(2, 1fr); }
@@ -442,6 +443,79 @@ button.card { display: flex; flex-direction: column; align-items: center; gap: 5
 
 @media (max-height: 520px) and (min-width: 621px) and (max-width: 900px) {
   .player .group { display: none; }
+}
+
+/* ---------- Shot analysis ---------- */
+
+#insight {
+  position: relative;
+  width: 280px;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: rgba(14, 19, 17, 0.96);
+  border: 1px solid var(--line);
+  border-top: 2px solid var(--accent);
+  border-radius: 8px;
+}
+.insight-head { display: flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; }
+.insight-head h3 { margin: 0 auto 0 0; }
+#insight-toggle { display: none; }
+#insight-body { flex: 1; min-height: 0; overflow: auto; padding: 0 10px 8px; font-size: 0.78rem; line-height: 1.4; user-select: text; -webkit-user-select: text; }
+#insight-body p { margin: 6px 0; }
+#insight-body .headline { font-weight: 700; font-size: 0.86rem; color: var(--accent); }
+#insight-body dl { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 3px 8px; margin: 6px 0; }
+#insight-body dt { color: var(--muted); }
+#insight-body dd { margin: 0; font-variant-numeric: tabular-nums; }
+#insight-body .why { margin: 0; padding-left: 16px; }
+#insight-body .note { color: var(--muted); font-size: 0.72rem; }
+#insight-body .warn { color: #ff9a9a; }
+#insight-body .check { justify-content: flex-start; margin-top: 8px; font-size: 0.78rem; }
+.candidates { list-style: none; margin: 0; padding: 0; }
+.candidates li { display: flex; gap: 6px; align-items: baseline; padding: 3px 4px; border-top: 1px solid var(--line); opacity: 0.72; }
+.candidates li.chosen { opacity: 1; background: var(--accent-soft); box-shadow: inset 2px 0 0 var(--accent); font-weight: 700; }
+.candidates i { width: 9px; height: 9px; flex: none; border-radius: 2px; }
+.candidates span { flex: 1; }
+.candidates b { font-variant-numeric: tabular-nums; }
+.insight-actions { display: flex; gap: 6px; padding: 0 8px; }
+.insight-actions button { flex: 1; margin-bottom: 8px; padding: 9px 6px; font-size: 0.82rem; }
+#btn-confirm { box-shadow: 0 0 0 2px var(--accent); }
+#btn-view { min-width: 8.6em; }
+#action-slot { display: contents; }
+#bar .narrow { display: none; }
+
+/* Small screens: shorter labels, and Find Best Shot and Fast share one slot. */
+@media (max-width: 900px), (max-height: 520px) {
+  #bar .wide, .insight-actions .wide { display: none; }
+  #bar .narrow { display: inline; }
+  #btn-view { min-width: 4.8em; }
+  #btn-sound[aria-pressed="false"] { text-decoration: line-through; }
+  #action-slot { display: grid; }
+  #action-slot button { grid-area: 1 / 1; }
+  #btn-advise.yield { visibility: hidden; }
+}
+
+/* Narrow screens: a strip under the table, with details that fold up over it. */
+@media (max-width: 899px) and (min-height: 521px) {
+  #stage { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1fr) auto; }
+  /* A fixed height: its buttons coming and going must not resize the table. */
+  #insight { grid-column: 1 / -1; width: auto; height: 42px; flex-direction: row; align-items: center; }
+  .insight-head { flex: 1; min-width: 0; }
+  .insight-head h3 { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; min-width: 0; }
+  .insight-actions { flex: none; padding-right: 4px; }
+  #insight-toggle { display: inline-block; }
+  #insight-body { position: absolute; z-index: 3; left: -1px; right: -1px; bottom: 100%; max-height: 38vh; background: rgba(14, 19, 17, 0.97); border: 1px solid var(--line); border-radius: 8px 8px 0 0; }
+  #insight.collapsed #insight-body { display: none; }
+  .insight-actions button { margin: 0; padding: 6px 10px; }
+}
+@media (max-height: 520px) and (min-width: 621px) {
+  #insight { width: 210px; }
+  .insight-actions button { margin-bottom: 4px; padding: 6px 4px; font-size: 0.74rem; }
+}
+/* Very small sideways screens. */
+@media (max-height: 520px) and (max-width: 620px) {
+  #insight { width: 170px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
