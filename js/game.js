@@ -22,11 +22,14 @@
 
   const ease = (t) => t * t * (3 - 2 * t);
   const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  // Strokes after which walking away from a rated frame counts as losing it.
+  const FORFEIT_AFTER = 4;
 
   class Game {
     constructor(settings) {
       this.settings = settings;
       this.ui = null;
+      this.ladder = null;       // the player's rank (js/ranking.js); none in bare tests
       this.paused = true;
       this.time = 0;
       this.upright = false;
@@ -82,14 +85,21 @@
       this.aiPlan = null;       // the computer's decision, for the visualizer
       this.advice = null;       // a recommendation for the human player
       this.aimHeld = false;     // an applied recommendation ignores mouse hover
+      this.assisted = false;    // Find Best Shot was used in this frame
+      this.rankChange = null;   // what the finished frame did to the player's rank
+      // The adaptive opponent keeps one strength for the whole frame.
+      this.frameSkill = this.config.level === 'adaptive' && this.ladder
+        ? this.ladder.get(this.config.discipline).skill : null;
     }
 
     startMatch(config = this.configFrom(this.settings)) {
+      const forfeited = this.forfeit();
       this.config = config;
       this.score = [0, 0];
       this.history = [];
       this.frame = 1;
       this.newFrame(0);
+      if (forfeited) this.ui.toast('The unfinished frame counted as a loss', 'warn');
     }
 
     newFrame(breaker) {
@@ -102,8 +112,48 @@
     }
 
     restartFrame() {
-      this.log('Frame restarted', 'warn');
+      const forfeited = this.forfeit();
+      this.log(forfeited ? 'Frame restarted: the unfinished one counted as a loss' : 'Frame restarted', 'warn');
       this.newFrame(this.breaker);
+      if (forfeited) this.ui.toast('The unfinished frame counted as a loss', 'warn');
+    }
+
+    /* ---------- Rank ---------- */
+
+    /* Would leaving this frame now count against the player? */
+    get forfeits() {
+      return !!this.ladder && this.config.opponent === 'ai' && this.started && this.shots >= FORFEIT_AFTER;
+    }
+
+    forfeit() {
+      if (!this.forfeits) return false;
+      this.rate(false);
+      this.started = false;
+      return true;
+    }
+
+    /* Only frames against the computer are ranked. */
+    rate(won) {
+      if (!this.ladder || this.config.opponent !== 'ai') return null;
+      const adaptive = this.config.level === 'adaptive';
+      const skill = adaptive ? this.aiSkill : CS.ranking.levelSkill(this.config.level);
+      return this.ladder.record(this.config.discipline, { won, skill, adaptive, assisted: this.assisted });
+    }
+
+    /* ---------- The computer's strength ---------- */
+
+    get aiSkill() {
+      return this.frameSkill ?? CS.ranking.START_SKILL;
+    }
+
+    /* The named level nearest to the strength being played. */
+    get aiLevel() {
+      return this.config.level === 'adaptive' ? CS.ranking.nearestLevel(this.aiSkill) : this.config.level;
+    }
+
+    planAI(record) {
+      const tuning = this.config.level === 'adaptive' ? CS.ranking.tune(this.aiSkill) : undefined;
+      return CS.ai.plan(this.world, this.state, this.aiLevel, { record, tuning });
     }
 
     nextFrame() {
@@ -128,7 +178,9 @@
     }
 
     name(player) {
-      if (this.isAI(player)) return `AI ${CS.ai.LEVELS[this.config.level].label}`;
+      if (this.isAI(player)) {
+        return `AI ${this.config.level === 'adaptive' ? 'Adaptive' : CS.ai.LEVELS[this.config.level].label}`;
+      }
       return this.config.names[player] || (this.isYou(player) ? 'You' : `Player ${player + 1}`);
     }
 
@@ -190,7 +242,7 @@
         const record = this.settings.aiView !== 'normal';
         this.ai = {
           stage: 'think', clock: 0, move: null, record,
-          gen: CS.ai.plan(this.world, this.state, this.config.level, { record })
+          gen: this.planAI(record)
         };
       } else if (this.state.ballInHand && !this.opening) {
         this.startPlacing(false);
@@ -562,7 +614,7 @@
       if (res.options) {
         const chooser = state.turn;
         if (this.isAI(chooser)) {
-          const option = CS.ai.chooseOption(world, state, this.config.level, res);
+          const option = CS.ai.chooseOption(world, state, this.aiLevel, res);
           return this.applyOption(option, res);
         }
         this.decision = res;
@@ -654,6 +706,7 @@
       this.winner = winner;
       this.state.winner = winner;
       this.score[winner]++;
+      this.rankChange = this.rate(winner === 0);
       this.started = false;
       this.ai = null;
       this.aiPlan = null;
@@ -730,6 +783,7 @@
         history: this.history,
         frame: this.frame,
         breaker: this.breaker,
+        rank: { skill: this.frameSkill, assisted: this.assisted },
         game: this.started ? this.checkpoint : null
       };
     }
@@ -741,6 +795,10 @@
       this.score = data.score.slice();
       this.history = data.history.slice();
       this.frame = data.frame;
+      if (data.rank) {
+        this.frameSkill = data.rank.skill;
+        this.assisted = data.rank.assisted;
+      }
       this.shots = data.game.shots;
       this.state = this.rules.cloneState(data.game.state);
       this.world.balls = data.game.balls.map((b) => Object.assign(CS.createBall(b.n, b.x, b.y), b));

@@ -3,7 +3,8 @@
   'use strict';
   const CS = (root.CueSports = root.CueSports || {});
   const $ = (id) => document.getElementById(id);
-  const PANELS = ['main', 'setup', 'custom', 'settings', 'help', 'pause'];
+  const PANELS = ['main', 'setup', 'custom', 'settings', 'help', 'pause', 'rank'];
+  const GAME_NAMES = { pool: '8-Ball', snooker: 'Snooker' };
 
   class Menus {
     constructor(game, hud, { onSkins }) {
@@ -34,6 +35,24 @@
       on('menu-custom', () => this.show('custom', 'main'));
       on('menu-settings', () => this.show('settings', 'main'));
       on('menu-help', () => this.show('help', 'main'));
+      on('menu-rank', () => this.show('rank', 'main'));
+      on('rank-back', () => this.show('main'));
+      on('rank-reset', (e) => {
+        // Erasing a rank cannot be undone, so it takes a second press.
+        const button = e.currentTarget;
+        if (button.dataset.armed) {
+          game.ladder.reset();
+          this.syncRank();
+        } else {
+          button.dataset.armed = 'yes';
+          button.textContent = 'Press again to erase your rank';
+        }
+      });
+      on('level-adaptive', () => {
+        s.level = 'adaptive';
+        this.syncSetup();
+        CS.storage.save(s);
+      });
 
       on('setup-start', () => {
         this.readSetup();
@@ -106,6 +125,14 @@
       if (panel === 'main') {
         $('menu-resume').hidden = !this.game.started;
         this.back = 'main';
+        $('menu-rank-line').textContent = Object.entries(GAME_NAMES).map(([id, name]) => {
+          const { rating } = this.game.ladder.get(id);
+          return `${name}: ${CS.ranking.tierFor(rating)} ${rating}`;
+        }).join(' · ');
+      }
+      if (panel === 'rank') this.syncRank();
+      if (panel === 'pause') {
+        $('pause-restart').textContent = this.game.forfeits ? 'Restart frame (counts as a loss)' : 'Restart frame';
       }
       if (panel === 'pause') this.back = 'pause';
       if (panel === 'setup') this.syncSetup();
@@ -159,6 +186,10 @@
       mark('discipline', s.discipline);
       mark('opponent', s.opponent);
       mark('level', s.level);
+      $('level-adaptive').setAttribute('aria-pressed', String(s.level === 'adaptive'));
+      const { skill } = this.game.ladder.get(s.discipline);
+      $('adaptive-line').textContent = `Adjusts after each frame. Now about ${this.strength(skill)}`;
+      $('forfeit-note').hidden = !this.game.forfeits;
       mark('raceto', s.raceTo);
       $('difficulty').hidden = s.opponent !== 'ai';
       $('call-row').hidden = s.discipline !== 'pool';
@@ -168,6 +199,43 @@
       $('name0').placeholder = s.opponent === 'ai' ? 'You' : 'Player 1';
       $('name1-row').hidden = s.opponent === 'ai';
       $('setup-title').textContent = s.discipline === 'pool' ? 'American 8-Ball' : 'Snooker';
+    }
+
+    /* A strength in words, for people rather than the search. */
+    strength(skill) {
+      if (skill < 0.75) return 'gentler than Beginner';
+      return CS.ai.LEVELS[CS.ranking.nearestLevel(skill)].label;
+    }
+
+    syncRank() {
+      const reset = $('rank-reset');
+      delete reset.dataset.armed;
+      reset.textContent = 'Reset rank';
+      const line = (tag, text, className = '') => {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        node.className = className;
+        return node;
+      };
+      $('rank-cards').replaceChildren(...Object.entries(GAME_NAMES).map(([id, name]) => {
+        const r = this.game.ladder.get(id);
+        const next = CS.ranking.nextTier(r.rating);
+        const card = document.createElement('section');
+        card.className = 'rank-card';
+        card.dataset.rankGame = id;
+        card.append(
+          line('h3', name),
+          line('p', `${CS.ranking.tierFor(r.rating)} · ${r.rating}`, 'rank-now'),
+          line('p', next ? `${next.at - r.rating} points to ${next.name}` : 'The highest rank', 'note'),
+          line('p', `Won ${r.wins} · Lost ${r.losses} · Best ${r.best}` +
+            (Math.abs(r.streak) > 1 ? ` · ${Math.abs(r.streak)} ${r.streak > 0 ? 'wins' : 'losses'} in a row` : ''), 'note'),
+          line('p', `Adaptive opponent: about ${this.strength(r.skill)}`, 'note'),
+          line('p', r.recent.length
+            ? `Recent: ${r.recent.map((x) => `${x.won ? 'W' : 'L'} ${x.delta >= 0 ? '+' : '−'}${Math.abs(x.delta)}`).join(', ')}`
+            : 'No ranked frames yet', 'note')
+        );
+        return card;
+      }));
     }
 
     readSetup() {

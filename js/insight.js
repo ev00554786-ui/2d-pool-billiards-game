@@ -158,7 +158,7 @@
         // Still searching: start again, recording. A move already found is handled when it is played.
         if (mode !== 'normal' && !ai.move && !ai.record) {
           ai.record = true;
-          ai.gen = CS.ai.plan(this.world, this.state, this.config.level, { record: true });
+          ai.gen = this.planAI(true);
         }
         return;
       }
@@ -196,7 +196,7 @@
 
   /* The computer has decided. Called before it moves the cue. */
   G.showPlan = function (move) {
-    const analysis = move.analysis || (this.viewMode !== 'normal' ? unrecorded(this.config.level, move) : null);
+    const analysis = move.analysis || (this.viewMode !== 'normal' ? unrecorded(this.aiLevel, move) : null);
     this.aiPlan = analysis ? makePlan(this.world, this.state, analysis, move) : null;
   };
 
@@ -227,6 +227,7 @@
 
   G.findBestShot = function () {
     if (!this.canAdvise() || this.paused) return false;
+    this.assisted = true; // a win with the computer's help does not raise the rank
     // Still searching, or the answer for this table is already here.
     const current = this.advice;
     if (current && current.status !== 'stale' && A().stateKey(this) === current.key) return true;

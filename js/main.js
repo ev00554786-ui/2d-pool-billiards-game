@@ -12,6 +12,7 @@
   const renderer = new CS.Renderer(canvas);
   const hud = new CS.HUD(game);
   game.ui = hud;
+  game.ladder = CS.ranking.createStore();
   renderer.setSkins(CS.skins.resolve(settings));
   renderer.setTable(game.world.table);
 

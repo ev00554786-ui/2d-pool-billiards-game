@@ -1149,6 +1149,71 @@ async function step(name, fn) {
     await context.close();
   });
 
+  /* ---------- Rank and the adaptive computer ---------- */
+
+  await step('the rank and the adaptive computer follow the results, and survive a reload', async () => {
+    const p = await open(browser);
+    assert.match(await text(p, '#menu-rank-line'), /8-Ball: Bronze 1000 · Snooker: Bronze 1000/);
+    await p.click('#menu-pool');
+    await p.click('[data-opponent="ai"]');
+    assert.equal(await p.locator('#level-adaptive').getAttribute('aria-pressed'), 'true');
+    await p.click('[data-level="champion"]');
+    assert.equal(await p.locator('#level-adaptive').getAttribute('aria-pressed'), 'false');
+    await p.click('#level-adaptive');
+    await snap(p, 'setup-adaptive');
+    await p.click('[data-raceto="3"]');
+    await p.click('#setup-start');
+    assert.equal(await text(p, '#player1 .name'), 'AI Adaptive');
+
+    // The adaptive computer really takes a turn.
+    await game(p, (g) => { g.state.turn = 1; g.startTurn(); });
+    await p.waitForFunction(() => CueSports.app.game.shots > 0, null, { timeout: 90000 });
+    await settle(p, ['aim', 'place', 'decision', 'over', 'ai']);
+    // Its stroke may have left a choice to make; a restart this early is free.
+    await game(p, (g) => g.restartFrame());
+
+    const strength = () => game(p, (g) => g.aiSkill);
+    const before = await strength();
+    await game(p, (g) => g.finishFrame(0, 'The 8-ball was pocketed legally'));
+    assert.match(await text(p, '#result-rank'), /Your rank: \w+ · \d+ \(\+\d+\)[\s\S]*a little stronger/);
+    await snap(p, 'rank-result');
+    await p.click('#again');
+    assert.ok(await strength() > before, 'the next frame is stronger');
+
+    // A restart that would cost the frame takes two presses.
+    await game(p, (g) => { g.shots = 4; CueSports.app.hud.refresh(); });
+    await p.click('#btn-restart');
+    assert.equal(await game(p, (g) => g.shots), 4, 'one press only warns');
+    assert.match(await text(p, '#toast'), /counts as a loss/);
+    await p.click('#btn-restart');
+    assert.equal(await game(p, (g) => g.shots), 0);
+
+    await p.reload();
+    await p.locator('#menu-rank').click();
+    const pool = p.locator('[data-rank-game="pool"]');
+    assert.match(await pool.textContent(), /Won 1 · Lost 1/);
+    assert.match(await p.locator('[data-rank-game="snooker"]').textContent(), /Bronze · 1000[\s\S]*No ranked frames yet/);
+    await snap(p, 'rank');
+    await p.click('#rank-reset');
+    assert.match(await pool.textContent(), /Won 1 · Lost 1/, 'one press erases nothing');
+    await p.click('#rank-reset');
+    assert.match(await pool.textContent(), /Bronze · 1000[\s\S]*Won 0 · Lost 0/);
+    await p.context().close();
+
+    // On a phone the new screens fit across.
+    const phone = await open(browser, { ...devices['iPhone 13'] });
+    for (const [open_, back] of [['#menu-rank', '#rank-back'], ['#menu-pool', '#setup-back']]) {
+      await phone.click(open_);
+      assert.equal(await phone.evaluate(() => {
+        const menu = document.getElementById('menu');
+        return menu.scrollWidth > menu.clientWidth;
+      }), false, `${open_}: scrolls sideways`);
+      await snap(phone, `phone-${open_.slice(1)}`);
+      await phone.click(back);
+    }
+    await phone.context().close();
+  });
+
   await browser.close();
   assert.deepEqual(errors, [], 'no errors in the console');
   console.log(`\n${passed} browser checks passed, no console errors`);

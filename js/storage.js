@@ -7,7 +7,7 @@
   const DEFAULTS = {
     discipline: 'pool',
     opponent: 'ai',
-    level: 'advanced',
+    level: 'adaptive',
     names: ['', ''],
     raceTo: 1,
     callPocket: true,
@@ -31,7 +31,7 @@
     return {
       discipline: oneOf(d.discipline, ['pool', 'snooker'], DEFAULTS.discipline),
       opponent: oneOf(d.opponent, ['ai', 'local'], DEFAULTS.opponent),
-      level: oneOf(d.level, ['beginner', 'intermediate', 'advanced', 'professional', 'champion'], DEFAULTS.level),
+      level: oneOf(d.level, ['adaptive', 'beginner', 'intermediate', 'advanced', 'professional', 'champion'], DEFAULTS.level),
       names: [0, 1].map((i) => String((d.names && d.names[i]) || '').slice(0, 18)),
       raceTo: oneOf(d.raceTo, [1, 2, 3, 5, 7], DEFAULTS.raceTo),
       callPocket: d.callPocket !== false,

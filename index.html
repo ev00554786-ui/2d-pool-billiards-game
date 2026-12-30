@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Cue Sports: 8-Ball and Snooker</title>
-  <meta name="claude:search" content="A playable 2D cue sports simulator with American 8-ball pool and full snooker, also known as billiards. Play against a computer opponent at five levels or a second player on the same screen. WPA pocket geometry, spin and cushion physics, aiming assistance, called pockets, snooker scoring and fouls, and table, ball and cue skins.">
+  <meta name="claude:search" content="A playable 2D cue sports simulator with American 8-ball pool and full snooker, also known as billiards. Play against a computer opponent that adapts to you, or at five fixed levels, and climb a rank; or play a second player on the same screen. WPA pocket geometry, spin and cushion physics, aiming assistance, called pockets, snooker scoring and fouls, and table, ball and cue skins.">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body data-game="pool">
@@ -108,6 +108,10 @@
         <button id="menu-custom"><strong>Customization</strong><small>Tables, balls, cues</small></button>
         <button id="menu-settings"><strong>Settings</strong><small>Sound and aiming</small></button>
       </div>
+      <button id="menu-rank">
+        <strong>Your rank</strong>
+        <small id="menu-rank-line"></small>
+      </button>
       <button id="menu-help" class="link">How to play</button>
     </div>
 
@@ -123,6 +127,11 @@
       </div>
       <div id="difficulty">
         <h3>AI level</h3>
+        <button id="level-adaptive" aria-pressed="false">
+          <strong>Adaptive</strong>
+          <small id="adaptive-line">Matches your strength and adjusts after each frame</small>
+        </button>
+        <p class="note">Or pick a fixed level:</p>
         <div class="segmented five">
           <button data-level="beginner">Beginner</button>
           <button data-level="intermediate">Intermediate</button>
@@ -130,6 +139,8 @@
           <button data-level="professional">Professional</button>
           <button data-level="champion">World Champion</button>
         </div>
+        <p class="note">Frames against the computer count towards your rank.</p>
+        <p class="note warn" id="forfeit-note" hidden>Starting a new match counts your unfinished frame as a loss.</p>
       </div>
       <h3>Match length: first to</h3>
       <div class="segmented five">
@@ -191,6 +202,16 @@
       <button id="settings-done" class="primary">Done</button>
     </div>
 
+    <div class="panel wide" id="panel-rank" hidden>
+      <h2>Your rank</h2>
+      <div id="rank-cards"></div>
+      <p class="note">Frames against the computer count; two-player games do not. Restarting or leaving a frame after
+        four strokes is a loss. A frame you win after using Find Best Shot earns nothing.
+        Your rank is saved in this browser only.</p>
+      <button id="rank-reset">Reset rank</button>
+      <button id="rank-back" class="primary">Back</button>
+    </div>
+
     <div class="panel wide" id="panel-help" hidden>
       <h2>How to play</h2>
       <h3>Controls</h3>
@@ -221,6 +242,11 @@
         <li>Fouls give your opponent 4 to 7 points. They may play, make you play again, or after a miss replace the balls.</li>
         <li>Snookered after a foul? You get a free ball.</li>
       </ul>
+      <h3>Rank and adaptive AI</h3>
+      <ul>
+        <li>Winning frames against the computer raises your rating, from Rookie up to Master. Stronger opponents are worth more.</li>
+        <li><b>Adaptive</b> plays a little stronger after you win and eases off after you lose. It never changes during a frame.</li>
+      </ul>
       <button id="help-back" class="primary">Back</button>
     </div>
 
@@ -241,6 +267,7 @@
       <h2 id="result-title">You win</h2>
       <p class="sub" id="result-reason"></p>
       <p class="tally" id="result-score"></p>
+      <p class="rank-change" id="result-rank" hidden></p>
       <button id="again" class="primary">Play again</button>
       <button id="to-menu">Main menu</button>
     </div>
@@ -264,6 +291,7 @@
   <script src="js/ai/snooker.js"></script>
   <script src="js/analysis.js"></script>
   <script src="js/storage.js"></script>
+  <script src="js/ranking.js"></script>
   <script src="js/audio.js"></script>
   <script src="js/render/skins.js"></script>
   <script src="js/render/balls.js"></script>

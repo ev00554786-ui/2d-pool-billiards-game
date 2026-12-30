@@ -28,6 +28,7 @@
       this.game = game;
       this.menus = null;           // set by main.js
       this.toastTimer = 0;
+      this.restartArmed = 0;
       this.keys = {};
       this.historyOpen = false;
       this.panel = new CS.InsightPanel(game);
@@ -37,7 +38,16 @@
     bind() {
       const game = this.game;
       press($('btn-pause'), () => this.menus.pause());
-      press($('btn-restart'), () => game.restartFrame());
+      press($('btn-restart'), () => {
+        // Restarting a ranked frame costs it, so it takes a second press.
+        if (game.forfeits && !(Date.now() < this.restartArmed)) {
+          this.restartArmed = Date.now() + 4000;
+          this.toast('Restarting now counts as a loss. Press Restart again to confirm.', 'warn');
+          return;
+        }
+        this.restartArmed = 0;
+        game.restartFrame();
+      });
       press($('btn-pocket'), () => game.changePocket());
       press($('btn-aim'), () => game.cycleAimAssist());
       press($('btn-history'), () => this.toggleHistory());
@@ -314,8 +324,28 @@
         lines.push(`Points: ${g.state.scores[0]} – ${g.state.scores[1]}`, `High breaks: ${g.state.highBreak.join(' – ')}`);
       }
       $('result-score').textContent = lines.join('\n');
+      const rank = this.rankLines(g.rankChange);
+      $('result-rank').textContent = rank.join('\n');
+      $('result-rank').hidden = !rank.length;
       $('again').textContent = g.matchOver ? 'Play again' : 'Next frame';
       $('result').classList.add('show');
+    }
+
+    /* What the frame did to the player's rank, and what comes next. */
+    rankLines(change) {
+      if (!change) return [];
+      if (!change.rated) return ['Practice win: you used Find Best Shot, so your rank is unchanged.'];
+      const sign = change.delta >= 0 ? '+' : '−';
+      const lines = [`Your rank: ${change.tierAfter} · ${change.after} (${sign}${Math.abs(change.delta)})`];
+      if (change.tierAfter !== change.tierBefore) {
+        lines.push(change.after > change.before ? `Promoted to ${change.tierAfter}!` : `Moved down to ${change.tierAfter}`);
+      }
+      if (change.adaptive) {
+        lines.push(change.skillAfter > change.skillBefore ? 'Next frame the computer plays a little stronger.'
+          : change.skillAfter < change.skillBefore ? 'Next frame the computer eases off a little.'
+          : 'The computer stays at the same strength.');
+      }
+      return lines;
     }
 
     showDecision(player, res) {

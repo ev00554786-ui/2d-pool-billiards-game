@@ -416,7 +416,8 @@
   }
 
   function* plan(world, state, levelName = 'advanced', options = {}) {
-    const level = LEVELS[levelName] || LEVELS.advanced;
+    // `tuning` is a strength between the named levels (js/ranking.js).
+    const level = options.tuning || LEVELS[levelName] || LEVELS.advanced;
     const game = CS.ai.games[state.game];
     const random = options.random || Math.random;
     const now = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());

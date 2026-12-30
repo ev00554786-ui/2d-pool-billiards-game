@@ -354,6 +354,17 @@ button.link { background: none; border: 0; color: var(--muted); font-size: 0.85r
 .choices button { display: flex; flex-direction: column; justify-content: center; gap: 3px; padding: 13px 8px; }
 .choices small { color: var(--muted); font-size: 0.72rem; }
 
+#menu-rank, #level-adaptive { display: flex; flex-direction: column; gap: 3px; }
+#menu-rank small, #level-adaptive small { color: var(--muted); font-size: 0.72rem; }
+.note.warn { color: #ff9a9a; }
+#level-adaptive { width: 100%; }
+#difficulty .note { margin: 7px 0; }
+.rank-change { margin: 0 0 8px; color: var(--accent); white-space: pre-wrap; line-height: 1.6; }
+#rank-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+.rank-card { display: flex; flex-direction: column; gap: 4px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.rank-card h3 { margin: 0; }
+.rank-now { margin: 0; font: 700 1.25rem Georgia, serif; }
+
 .segmented { display: grid; gap: 6px; }
 .segmented.two { grid-template-columns: 1fr 1fr; }
 .segmented.five { grid-template-columns: repeat(5, 1fr); }
@@ -361,6 +372,7 @@ button.link { background: none; border: 0; color: var(--muted); font-size: 0.85r
 button[aria-pressed="true"][data-discipline],
 button[aria-pressed="true"][data-opponent],
 button[aria-pressed="true"][data-level],
+#level-adaptive[aria-pressed="true"],
 button[aria-pressed="true"][data-raceto],
 button[aria-pressed="true"][data-preview],
 button[aria-pressed="true"][data-custom],

@@ -43,6 +43,25 @@ balls will go, spin and cushions included.
 numerals, number circle and colours) and 4 cues, with a live preview. Choices
 are saved in the browser. Skins change appearance only.
 
+## Rank
+
+Frames against the computer move your rating, kept separately for 8-ball and
+snooker: Rookie, Bronze (900), Silver (1100), Gold (1300), Platinum (1500),
+Diamond (1700) and Master (1900). You start at 1000. It is an Elo rating, so a
+stronger opponent is worth more.
+
+**Adaptive** (the default opponent) has no fixed level. It plays a little
+stronger after you win and eases off after you lose, so that over time you win
+somewhat more often than not. It moves twice as far in your first four frames,
+ranges from gentler than Beginner to World Champion, and never changes during a
+frame.
+
+- Restarting or leaving a frame after four strokes counts as a loss.
+- A frame you win after using Find Best Shot earns nothing; losing it still counts.
+- Two-player games are not ranked.
+- The rank is saved in this browser only. There is no account or online
+  leaderboard, and it is not protected against editing.
+
 ## Shot visualizer
 
 **View** picks one of three modes (also in Settings; the choice is saved):
@@ -141,6 +160,9 @@ node tests/selfplay.js snooker 4 champion professional   # computer matches
 - Snooker pocket shapes approximate the governing body's templates, and the WPA
   figures come from secondary sources quoting the specification.
 - Two players share one screen; there is no online play.
+- Closing or reloading the page drops an unfinished frame without a result.
+- The rating numbers are this game's own; they are not comparable with any
+  other rating.
 - The visualizer shows the computer's shots, not its choice after a foul
   (play, play again, re-rack).
 - Find Best Shot can take around ten seconds, and its search is time-limited, so
@@ -154,6 +176,7 @@ js/core/     table geometry, physics
 js/rules/    8-ball and snooker rules
 js/ai/       shot geometry, search, per-game strategy
 js/analysis.js, js/insight.js   shot visualizer: predictions, modes, advice
+js/ranking.js   player rank and the adaptive computer
 js/render/   skins, ball sprites, table and frame drawing
 js/ui/       in-game HUD, menus, customization
 js/          game flow, input, aim assistance, audio, settings
